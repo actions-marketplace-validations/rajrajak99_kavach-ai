@@ -730,6 +730,9 @@ class SurgicalAnalyzer:
                             if a0_name and a0_name in sanitized:
                                 for tid in target_ids:
                                     sanitized.add(tid)
+                        elif fn in ("safe_next_url", "url_for", "reverse", "secure_filename", "basename", "escape", "quote"):
+                            for tid in target_ids:
+                                sanitized.add(tid)
                         elif fn == "render":
                             kw_vals = [kw.value for kw in node.value.keywords]
                             if kw_vals and all(
@@ -796,6 +799,22 @@ class SurgicalAnalyzer:
             re.search(r"\b(?:ipaddress|is_link_local|is_private|allowed_hosts|allowlist|whitelist|validate_url|urlparse)\b", full_code)
         )
         imports_yaml = bool(re.search(r"^\s*(?:import\s+yaml|from\s+yaml\s+import)", full_code, re.MULTILINE))
+        safe_yaml_loaders: Set[str] = {"SafeLoader", "CSafeLoader", "BaseLoader", "CBaseLoader"}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom) and n.module and "yaml" in n.module:
+                for alias in n.names:
+                    if any(k in alias.name for k in ("Safe", "Base")):
+                        safe_yaml_loaders.add(alias.asname or alias.name)
+            elif isinstance(n, ast.Assign):
+                rhs_name = (
+                    n.value.attr
+                    if isinstance(n.value, ast.Attribute)
+                    else (n.value.id if isinstance(n.value, ast.Name) else "")
+                )
+                if rhs_name in safe_yaml_loaders or "Safe" in rhs_name or "Base" in rhs_name:
+                    for t in n.targets:
+                        if isinstance(t, ast.Name):
+                            safe_yaml_loaders.add(t.id)
 
         # Track parent function args so SSRF knows when a URL arg comes directly from user params
         func_param_names: Set[str] = set()
@@ -810,13 +829,16 @@ class SurgicalAnalyzer:
         # Pre-scan for constants, uppercase SQL identifiers, and safe placeholder generators
         for pnode in ordered_nodes:
             if isinstance(pnode, ast.Assign):
+                if re.search(r"os\.(?:getenv|environ\.get)|_get_cloud_config|config\.|settings\.", _unparse(pnode.value)):
+                    for t in pnode.targets:
+                        for sub_t in ast.walk(t):
+                            if isinstance(sub_t, ast.Name):
+                                trusted_url_vars.add(sub_t.id)
                 for t in pnode.targets:
                     if isinstance(t, ast.Name):
                         resolved = self._resolve_string(pnode.value, symbol_table)
                         if resolved is not None:
                             symbol_table[t.id] = resolved
-                            trusted_url_vars.add(t.id)
-                        elif re.search(r"os\.(?:getenv|environ\.get)|_get_cloud_config|config\.|settings\.", _unparse(pnode.value)):
                             trusted_url_vars.add(t.id)
                         elif isinstance(pnode.value, ast.Call) and isinstance(pnode.value.func, ast.Attribute) and pnode.value.func.attr == "Request":
                             # urllib.request.Request(endpoint, ...): trust if endpoint arg is trusted or fixed-origin URL
@@ -829,8 +851,12 @@ class SurgicalAnalyzer:
                             if isinstance(first_v, ast.Constant) and isinstance(first_v.value, str):
                                 if re.match(r"^https?://[a-zA-Z0-9.-]+(?::\d+)?/", first_v.value):
                                     trusted_url_vars.add(t.id)
-                                elif re.match(r"^https?://[^/\s]+\{\s*", first_v.value):
-                                    pass
+                            elif isinstance(first_v, ast.FormattedValue):
+                                root_expr = first_v.value
+                                while isinstance(root_expr, (ast.Call, ast.Attribute)):
+                                    root_expr = root_expr.func.value if isinstance(root_expr, ast.Call) and isinstance(root_expr.func, ast.Attribute) else (root_expr.value if isinstance(root_expr, ast.Attribute) else None)
+                                if isinstance(root_expr, ast.Name) and root_expr.id in trusted_url_vars:
+                                    trusted_url_vars.add(t.id)
                         if re.match(r'^_?[A-Z][A-Z0-9_]*$', t.id):
                             if resolved is not None or (isinstance(pnode.value, ast.Constant) and isinstance(pnode.value.value, str)):
                                 uppercase_constants.add(t.id)
@@ -1096,7 +1122,7 @@ class SurgicalAnalyzer:
                                 val_str = kw.value.attr
                             elif isinstance(kw.value, ast.Name):
                                 val_str = kw.value.id
-                            if "Safe" in val_str or "Base" in val_str:
+                            if val_str in safe_yaml_loaders or "Safe" in val_str or "Base" in val_str:
                                 has_safe_loader = True
                     if len(node.args) >= 2:
                         val_str = ""
@@ -1105,7 +1131,7 @@ class SurgicalAnalyzer:
                             val_str = arg1.attr
                         elif isinstance(arg1, ast.Name):
                             val_str = arg1.id
-                        if "Safe" in val_str or "Base" in val_str:
+                        if val_str in safe_yaml_loaders or "Safe" in val_str or "Base" in val_str:
                             has_safe_loader = True
 
                     if not has_safe_loader:
@@ -1545,7 +1571,7 @@ class SurgicalAnalyzer:
                             cwe_id="CWE-94",
                             language="python"
                         ))
-        # Check if defusedxml is imported in the module
+        # Check if defusedxml / ldap / web frameworks are present in the module
         uses_defusedxml = any(
             isinstance(n, (ast.Import, ast.ImportFrom))
             and (
@@ -1554,12 +1580,75 @@ class SurgicalAnalyzer:
             )
             for n in ast.walk(tree)
         )
+        uses_ldap = any(
+            isinstance(n, (ast.Import, ast.ImportFrom))
+            and (
+                (isinstance(n, ast.Import) and any(a.name.split(".")[0] in ("ldap", "ldap3") for a in n.names))
+                or (isinstance(n, ast.ImportFrom) and n.module and n.module.split(".")[0] in ("ldap", "ldap3"))
+            )
+            for n in ast.walk(tree)
+        )
+        uses_web_framework = any(
+            isinstance(n, (ast.Import, ast.ImportFrom))
+            and (
+                (isinstance(n, ast.Import) and any(a.name.split(".")[0] in ("flask", "fastapi", "django", "starlette", "aiohttp", "tornado", "bottle") for a in n.names))
+                or (isinstance(n, ast.ImportFrom) and n.module and n.module.split(".")[0] in ("flask", "fastapi", "django", "starlette", "aiohttp", "tornado", "bottle"))
+            )
+            for n in ast.walk(tree)
+        )
+
+        # Collect filesystem iterator variables & safe static urllib.request.Request objects
+        safe_fs_loop_vars: Set[str] = set()
+        safe_http_req_vars: Set[str] = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.For) and isinstance(n.iter, ast.Call):
+                it_fn = n.iter.func.id if isinstance(n.iter.func, ast.Name) else (n.iter.func.attr if isinstance(n.iter.func, ast.Attribute) else "")
+                if it_fn in ("walk", "rglob", "glob", "iterdir", "listdir", "scandir"):
+                    for tgt in ast.walk(n.target):
+                        if isinstance(tgt, ast.Name):
+                            safe_fs_loop_vars.add(tgt.id)
+            elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Call):
+                rfn = n.value.func.id if isinstance(n.value.func, ast.Name) else (n.value.func.attr if isinstance(n.value.func, ast.Attribute) else "")
+                if rfn == "Request" and n.value.args:
+                    u0 = n.value.args[0]
+                    is_trusted_u0 = (
+                        isinstance(u0, ast.Constant)
+                        or (isinstance(u0, ast.Name) and (u0.id in trusted_url_vars or u0.id in sanitized_vars))
+                        or (
+                            isinstance(u0, ast.JoinedStr)
+                            and u0.values
+                            and isinstance(u0.values[0], ast.Constant)
+                            and isinstance(u0.values[0].value, str)
+                            and bool(re.match(r"^https?://[^/]+/", u0.values[0].value))
+                        )
+                    )
+                    if is_trusted_u0:
+                        for tgt in n.targets:
+                            if isinstance(tgt, ast.Name):
+                                safe_http_req_vars.add(tgt.id)
+                elif not uses_web_framework and rfn in ("resolve", "discover_policy_file"):
+                    for tgt in n.targets:
+                        if isinstance(tgt, ast.Name):
+                            safe_fs_loop_vars.add(tgt.id)
+
+        def _is_dynamic_path_join(expr: Optional[ast.AST]) -> bool:
+            if expr is None or isinstance(expr, ast.Constant):
+                return False
+            if isinstance(expr, (ast.JoinedStr, ast.FormattedValue)):
+                return True
+            if isinstance(expr, ast.BinOp) and isinstance(expr.op, (ast.Add, ast.Mod, ast.Div)):
+                return True
+            if isinstance(expr, ast.Call):
+                fn = expr.func.id if isinstance(expr.func, ast.Name) else (expr.func.attr if isinstance(expr.func, ast.Attribute) else "")
+                if fn in ("join", "format"):
+                    return True
+            return False
 
         def _is_expr_safe_or_sanitized(expr: Optional[ast.AST]) -> bool:
             if expr is None or isinstance(expr, ast.Constant):
                 return True
             if isinstance(expr, ast.Name):
-                return expr.id in sanitized_vars
+                return expr.id in sanitized_vars or expr.id in safe_fs_loop_vars
             if isinstance(expr, ast.Call):
                 fn = expr.func.id if isinstance(expr.func, ast.Name) else (expr.func.attr if isinstance(expr.func, ast.Attribute) else "")
                 if fn in ("int", "float", "round", "basename", "escape", "clean", "quote", "escape_filter_chars", "secure_filename"):
@@ -1572,7 +1661,7 @@ class SurgicalAnalyzer:
             names = [s.id for s in ast.walk(expr) if isinstance(s, ast.Name)]
             if not names:
                 return True
-            return all(n in sanitized_vars or n in ("os", "path", "Path", "str", "int", "float", "html", "markupsafe", "bleach") for n in names)
+            return all(n in sanitized_vars or n in safe_fs_loop_vars or n in ("os", "path", "Path", "str", "int", "float", "html", "markupsafe", "bleach") for n in names)
 
         def _has_dynamic_interp(expr: Optional[ast.AST]) -> bool:
             if expr is None or isinstance(expr, ast.Constant):
@@ -1626,12 +1715,15 @@ class SurgicalAnalyzer:
                 or fn_name in ("send_file", "FileResponse")
                 or (fn_name in ("read_text", "write_text", "read_bytes", "write_bytes") and isinstance(node.func, ast.Attribute))
             ):
+                is_web_file_sink = fn_name in ("send_file", "FileResponse")
                 path_arg = node.args[0] if node.args else (node.func.value if isinstance(node.func, ast.Attribute) else None)
                 if path_arg is not None and not _is_expr_safe_or_sanitized(path_arg):
                     if isinstance(path_arg, ast.Call) and isinstance(path_arg.func, ast.Name) and path_arg.func.id == "Path":
                         inner = path_arg.args[0] if path_arg.args else None
-                        if _is_expr_safe_or_sanitized(inner):
+                        if _is_expr_safe_or_sanitized(inner) or (not uses_web_framework and not _is_dynamic_path_join(inner)):
                             path_arg = None
+                    elif not is_web_file_sink and not uses_web_framework and not _is_dynamic_path_join(path_arg):
+                        path_arg = None
                     if path_arg is not None:
                         _add_py_finding(
                             node.lineno, "HIGH", "Path Traversal via Unsanitized File Path", "CWE-22",
@@ -1647,11 +1739,19 @@ class SurgicalAnalyzer:
                         "Validate redirect target against an allowlist of relative paths or trusted hosts.",
                     )
             elif (
-                (mod_name in ("requests", "httpx") and fn_name in ("get", "post", "put", "delete", "head", "patch", "request"))
-                or fn_name == "urlopen"
+                not has_ssrf_guard
+                and (
+                    (mod_name in ("requests", "httpx") and fn_name in ("get", "post", "put", "delete", "head", "patch", "request"))
+                    or fn_name == "urlopen"
+                )
             ):
                 url_arg = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "url"), None)
-                if url_arg is not None and not _is_expr_safe_or_sanitized(url_arg):
+                is_trusted_arg = (
+                    url_arg is None
+                    or _is_expr_safe_or_sanitized(url_arg)
+                    or (isinstance(url_arg, ast.Name) and (url_arg.id in trusted_url_vars or url_arg.id in safe_http_req_vars))
+                )
+                if not is_trusted_arg:
                     _add_py_finding(
                         node.lineno, "HIGH", "Server-Side Request Forgery (SSRF)", "CWE-918",
                         "Making outbound HTTP requests to an unvalidated user-supplied URL enables SSRF.",
@@ -1716,7 +1816,16 @@ class SurgicalAnalyzer:
                         "Parsing untrusted XML with standard library parsers can expose the application to XXE attacks.",
                         "Use defusedxml (e.g., defusedxml.ElementTree.fromstring).",
                     )
-            elif fn_name in ("search", "search_s") and len(node.args) >= 2:
+            elif (
+                fn_name in ("search", "search_s")
+                and len(node.args) >= 2
+                and mod_name not in ("re", "regex")
+                and (
+                    uses_ldap
+                    or fn_name == "search_s"
+                    or any(k in _unparse(node.args[0]).lower() for k in ("dc=", "ou=", "cn=", "base_dn", "search_base", "ldap"))
+                )
+            ):
                 flt = node.args[1]
                 if _has_dynamic_interp(flt) and not _is_expr_safe_or_sanitized(flt):
                     _add_py_finding(
@@ -1767,6 +1876,7 @@ class SurgicalAnalyzer:
         safely_closed_handles: Set[str] = set()
         ast_flagged_lines: Set[int] = set()
         sanitized_lines: Set[int] = set()
+        path_like_vars: Set[str] = set()
 
         def _load_full_text() -> str:
             if not getattr(file_diff, 'is_raw_snippet', False) and fname and Path(fname).is_file():
@@ -1796,6 +1906,26 @@ class SurgicalAnalyzer:
             findings.extend(ast_findings)
             for af in ast_findings:
                 ast_flagged_lines.add(af.line_number)
+            try:
+                _ptree = ast.parse(full_code)
+                for _pn in ast.walk(_ptree):
+                    if isinstance(_pn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        for _a in _pn.args.args + _pn.args.kwonlyargs:
+                            if _a.annotation and "Path" in _unparse(_a.annotation):
+                                path_like_vars.add(_a.arg.lower())
+                    elif isinstance(_pn, ast.Assign):
+                        rhs_s = _unparse(_pn.value)
+                        if any(k in rhs_s for k in ("Path(", ".parent", ".resolve(", ".cwd(", ".home(", "pathlib", "os.path.")) or (
+                            isinstance(_pn.value, ast.BinOp) and isinstance(_pn.value.op, ast.Div)
+                            and any(isinstance(sub, ast.Constant) and isinstance(sub.value, str) for sub in ast.walk(_pn.value))
+                        ):
+                            for _t in _pn.targets:
+                                if isinstance(_t, ast.Name):
+                                    path_like_vars.add(_t.id.lower())
+                    elif isinstance(_pn, ast.AnnAssign) and isinstance(_pn.target, ast.Name) and _pn.annotation and "Path" in _unparse(_pn.annotation):
+                        path_like_vars.add(_pn.target.id.lower())
+            except Exception:
+                pass
 
         elif lang == "go":
             from .polyglot.go_scanner import GoScanner
@@ -2190,7 +2320,10 @@ class SurgicalAnalyzer:
                     path_terms = (
                         'path', 'dir', 'directory', 'folder', 'file', 'filename', 'filepath',
                         'url', 'route', 'stem', 'suffix', 'root', 'parent', 'base',
-                        'workspace', 'tmp', 'box', 'inflight', 'dead', 'young', 'sub'
+                        'workspace', 'tmp', 'box', 'inflight', 'dead', 'young', 'sub',
+                        'upload', 'static', 'asset', 'template', 'media', 'fixture',
+                        'worktree', 'migration', 'repo', 'dest', 'target', 'artifact',
+                        'output', 'cache', 'storage', 'vault',
                     )
                     if any(k in line_str for k in (
                         "Path(", ".parent", ".resolve", "Path.", "pathlib",
@@ -2200,6 +2333,21 @@ class SurgicalAnalyzer:
                         continue
 
                     if re.search(r'if\s+.*?!=\s*0', line_str):
+                        continue
+
+                    # Skip path-like assignment targets such as `path = uploads / key`
+                    lhs_names: Set[str] = set()
+                    for stmt in parsed_line.body:
+                        if isinstance(stmt, ast.Assign):
+                            for tgt in stmt.targets:
+                                if isinstance(tgt, ast.Name):
+                                    lhs_names.add(tgt.id.lower())
+                        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                            lhs_names.add(stmt.target.id.lower())
+                    if any(
+                        lhs in path_like_vars or any(t in lhs for t in path_terms)
+                        for lhs in lhs_names
+                    ):
                         continue
 
                     # Inspect actual AST division denominators (ignores comments and string literals)
@@ -2225,15 +2373,24 @@ class SurgicalAnalyzer:
                         if not cand_denom:
                             continue
 
-                        # Extract numerator identifier to filter pathlib Path / var
+                        # Extract numerator identifier (walk leftmost side of chained /) to filter pathlib Path / var
+                        left_leaf = div_node.left
+                        while isinstance(left_leaf, ast.BinOp) and isinstance(left_leaf.op, ast.Div):
+                            left_leaf = left_leaf.left
                         num_var = ""
-                        if isinstance(div_node.left, ast.Name):
-                            num_var = div_node.left.id.lower()
-                        elif isinstance(div_node.left, ast.Attribute):
-                            num_var = div_node.left.attr.lower()
+                        if isinstance(left_leaf, ast.Name):
+                            num_var = left_leaf.id.lower()
+                        elif isinstance(left_leaf, ast.Attribute):
+                            num_var = left_leaf.attr.lower()
 
                         denom_lower = cand_denom.lower()
-                        if any(t in denom_lower for t in path_terms) or any(t in num_var for t in path_terms) or num_var in ('path', 'p', 'root', 'src', 'dst'):
+                        if (
+                            num_var in path_like_vars
+                            or denom_lower in path_like_vars
+                            or any(t in denom_lower for t in path_terms)
+                            or any(t in num_var for t in path_terms)
+                            or num_var in ('path', 'p', 'root', 'src', 'dst')
+                        ):
                             continue
 
                         if cand_denom not in ['2', '10', '100', '1000', 'len', 'total_count', 'length', 'size', 'count']:

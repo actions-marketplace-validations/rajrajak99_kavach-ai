@@ -8,7 +8,7 @@ import {
   ArrowRight, 
   Download
 } from "lucide-react";
-import { scanCodeWithFallback } from "@/lib/scanner";
+import { scanCodeWithFallback, traceCrossFileTaint } from "@/lib/scanner";
 
 interface CrossFileFinding {
   id: string;
@@ -146,7 +146,9 @@ export default function MultiFileProjectView() {
         extracted[file.name] = new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(ab));
       }
 
-      const detectedTraces: CrossFileFinding[] = [];
+      const detectedTraces: CrossFileFinding[] = traceCrossFileTaint(
+        Object.entries(extracted).map(([path, content]) => ({ path, content }))
+      );
       const detectedSca: SCAFinding[] = [];
       const codeEntries = Object.entries(extracted);
 
