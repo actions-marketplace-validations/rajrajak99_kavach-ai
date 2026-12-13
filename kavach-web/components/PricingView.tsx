@@ -120,7 +120,7 @@ export default function PricingView() {
             }`}
           >
             <span>Annual (2 Months Free)</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/20">
               Save $198+
             </span>
           </button>
@@ -134,12 +134,12 @@ export default function PricingView() {
             key={idx}
             className={`rounded-xl p-5 flex flex-col justify-between relative transition-all card-top-shine ${
               p.featured
-                ? "bg-[#111114] border border-emerald-500/40 shadow-[0_0_24px_rgba(16,185,129,0.1)]"
+                ? "bg-[#111114] border border-sky-500/40 shadow-[0_0_24px_rgba(56,189,248,0.1)]"
                 : "bg-[#111114] border border-white/[0.08] hover:border-white/[0.14]"
             }`}
           >
             {p.badge && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-mono font-semibold whitespace-nowrap">
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-400 text-[10px] font-mono font-semibold whitespace-nowrap">
                 {p.badge}
               </div>
             )}
@@ -155,7 +155,7 @@ export default function PricingView() {
               <div className="space-y-2 border-t border-white/[0.06] pt-4 mb-6">
                 {p.features.map((f, fi) => (
                   <div key={fi} className="flex items-start gap-2 text-xs text-zinc-300">
-                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
                     <span className="leading-tight text-[11.5px]">{f}</span>
                   </div>
                 ))}
@@ -180,7 +180,7 @@ export default function PricingView() {
                   rel="noopener noreferrer"
                   className={`w-full py-2 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
                     p.featured
-                      ? "bg-emerald-500 hover:bg-emerald-400 text-zinc-950 shadow-sm"
+                      ? "bg-sky-500 hover:bg-sky-400 text-zinc-950 shadow-sm"
                       : "bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.08]"
                   }`}
                 >
@@ -205,7 +205,7 @@ export default function PricingView() {
           <span className="text-xs font-semibold uppercase tracking-wider text-white">
             Transparent ROI: Kavach AI vs Legacy Security Scanners
           </span>
-          <span className="text-[11px] font-mono font-medium text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-500/20">
+          <span className="text-[11px] font-mono font-medium text-sky-400 bg-sky-500/10 px-2.5 py-0.5 rounded border border-sky-500/20">
             Save $3,810+ Every Single Year
           </span>
         </div>
@@ -214,7 +214,7 @@ export default function PricingView() {
             <thead>
               <tr className="border-b border-white/[0.08] text-zinc-500 uppercase tracking-wider text-[10.5px] font-mono bg-white/[0.01]">
                 <th className="py-3 px-4 font-medium">Feature / Metric</th>
-                <th className="py-3 px-4 bg-emerald-500/[0.06] text-emerald-400 border-x border-emerald-500/20 font-semibold">
+                <th className="py-3 px-4 bg-sky-500/[0.06] text-sky-400 border-x border-sky-500/20 font-semibold">
                   Kavach AI (Growth Team)
                 </th>
                 <th className="py-3 px-4 font-medium">Semgrep Team</th>
@@ -224,37 +224,37 @@ export default function PricingView() {
             <tbody className="divide-y divide-white/[0.04] text-zinc-300">
               <tr className="hover:bg-white/[0.02] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">Monthly Cost</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono tabular-nums">$99 / month</td>
+                <td className="py-3 px-4 bg-sky-500/[0.03] text-sky-400 border-x border-sky-500/20 font-semibold font-mono tabular-nums">$99 / month</td>
                 <td className="py-3 px-4 font-mono tabular-nums text-zinc-400">$400 / month</td>
                 <td className="py-3 px-4 font-mono tabular-nums text-zinc-400">$500 / month</td>
               </tr>
               <tr className="hover:bg-white/[0.02] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">Annual Subscription</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono tabular-nums">$990 / year</td>
+                <td className="py-3 px-4 bg-sky-500/[0.03] text-sky-400 border-x border-sky-500/20 font-semibold font-mono tabular-nums">$990 / year</td>
                 <td className="py-3 px-4 font-mono tabular-nums text-zinc-400">$4,800 / year</td>
                 <td className="py-3 px-4 font-mono tabular-nums text-zinc-400">$6,000 / year</td>
               </tr>
               <tr className="hover:bg-white/[0.02] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">Per-Seat Developer Tax</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono tabular-nums">$0 (Zero Per-Seat Fee)</td>
+                <td className="py-3 px-4 bg-sky-500/[0.03] text-sky-400 border-x border-sky-500/20 font-semibold font-mono tabular-nums">$0 (Zero Per-Seat Fee)</td>
                 <td className="py-3 px-4 text-zinc-400 font-mono">$40 to $65 / seat / mo</td>
                 <td className="py-3 px-4 text-zinc-400 font-mono">$50 to $95 / seat / mo</td>
               </tr>
               <tr className="hover:bg-white/[0.02] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">CI/CD Scan Latency</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono tabular-nums">&lt; 16ms (Instant AST)</td>
+                <td className="py-3 px-4 bg-sky-500/[0.03] text-sky-400 border-x border-sky-500/20 font-semibold font-mono tabular-nums">&lt; 16ms (Instant AST)</td>
                 <td className="py-3 px-4 text-zinc-400 font-mono">2 to 8 seconds</td>
                 <td className="py-3 px-4 text-zinc-400 font-mono">15 to 45 seconds</td>
               </tr>
               <tr className="hover:bg-white/[0.02] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">1-Click Auto-Remediation</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono">Included (Direct Diffs)</td>
+                <td className="py-3 px-4 bg-sky-500/[0.03] text-sky-400 border-x border-sky-500/20 font-semibold font-mono">Included (Direct Diffs)</td>
                 <td className="py-3 px-4 text-zinc-400">Manual developer edits</td>
                 <td className="py-3 px-4 text-zinc-400">Frequent breakages</td>
               </tr>
-              <tr className="bg-emerald-500/10 font-bold">
+              <tr className="bg-sky-500/10 font-bold">
                 <td className="py-3.5 px-4 text-white">Annual Team Cost</td>
-                <td className="py-3.5 px-4 text-emerald-400 border-x border-emerald-500/30 font-mono text-sm tabular-nums">$990 / year</td>
+                <td className="py-3.5 px-4 text-sky-400 border-x border-sky-500/30 font-mono text-sm tabular-nums">$990 / year</td>
                 <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$4,800 / year</td>
                 <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$6,000 / year</td>
               </tr>

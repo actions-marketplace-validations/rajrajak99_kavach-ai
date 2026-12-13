@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 :root {
-  --background: #06080F;
-  --surface: #0B0F19;
+  --background: #05070E;
+  --surface: #0B101D;
   --elevated: #111827;
   --foreground: #F8FAFC;
   --accent-cyan: #38BDF8;
@@ -13,7 +13,7 @@
 
 body {
   color: var(--foreground);
-  background-color: #06080F;
+  background-color: #05070E;
   background-image:
     radial-gradient(ellipse 75% 45% at 20% -5%, rgba(56, 189, 248, 0.09) 0%, transparent 60%),
     radial-gradient(ellipse 65% 40% at 85% -10%, rgba(99, 102, 241, 0.11) 0%, transparent 55%);
@@ -66,9 +66,9 @@ body {
 }
 
 .diff-add-row {
-  background-color: rgba(16, 185, 129, 0.09);
-  border-left: 2px solid #10B981;
-  color: #6EE7B7;
+  background-color: rgba(56, 189, 248, 0.09);
+  border-left: 2px solid #38BDF8;
+  color: #7DD3FC;
 }
 
 .font-code {

@@ -10,18 +10,18 @@ import {
 
 export default function PostureView() {
   const complianceFrameworks = [
-    { name: "SOC 2 Type II (Security & Confidentiality)", status: "COMPLIANT", score: 100, color: "text-emerald-400" },
-    { name: "ISO/IEC 27001:2022 (A.8.25 Secure Coding)", status: "COMPLIANT", score: 100, color: "text-emerald-400" },
+    { name: "SOC 2 Type II (Security & Confidentiality)", status: "COMPLIANT", score: 100, color: "text-sky-400" },
+    { name: "ISO/IEC 27001:2022 (A.8.25 Secure Coding)", status: "COMPLIANT", score: 100, color: "text-sky-400" },
     { name: "PCI-DSS v4.0 (Req 6.2 - Vulnerability Testing)", status: "READY", score: 96, color: "text-cyan-400" },
-    { name: "HIPAA Security Rule (Technical Safeguards)", status: "VERIFIED", score: 98, color: "text-emerald-400" },
-    { name: "OWASP Top 10 (2025 Release Gate)", status: "100% COVERED", score: 100, color: "text-emerald-400" },
+    { name: "HIPAA Security Rule (Technical Safeguards)", status: "VERIFIED", score: 98, color: "text-sky-400" },
+    { name: "OWASP Top 10 (2025 Release Gate)", status: "100% COVERED", score: 100, color: "text-sky-400" },
   ];
 
   const metrics = [
-    { label: "Security Health Score", val: "98/100", sub: "Grade A+ (Enterprise Certified)", color: "text-emerald-400" },
+    { label: "Security Health Score", val: "98/100", sub: "Grade A+ (Enterprise Certified)", color: "text-sky-400" },
     { label: "AST Scan Latency", val: "14.2 ms", sub: "Sub-16ms deterministic speed", color: "text-cyan-400" },
-    { label: "False Alarm Ratio", val: "0.00%", sub: "Verified AST taint verification", color: "text-emerald-400" },
-    { label: "1-Click Auto-Healed", val: "100%", sub: "Zero manual intervention needed", color: "text-emerald-400" },
+    { label: "False Alarm Ratio", val: "0.00%", sub: "Verified AST taint verification", color: "text-sky-400" },
+    { label: "1-Click Auto-Healed", val: "100%", sub: "Zero manual intervention needed", color: "text-sky-400" },
   ];
 
   return (
@@ -37,8 +37,8 @@ export default function PostureView() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-mono px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]"></span>
+          <span className="text-xs font-mono px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20 font-medium flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_6px_rgba(56,189,248,0.5)]"></span>
             Policy: Blocking Critical Exploits
           </span>
         </div>
@@ -63,7 +63,7 @@ export default function PostureView() {
       <div className="rounded-xl bg-[#111114] border border-white/[0.08] overflow-hidden card-top-shine">
         <div className="p-4 bg-white/[0.02] border-b border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <ShieldCheck className="w-4 h-4 text-sky-400" />
             <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
               Pre-Audit Regulatory Readiness Scorecards
             </h3>
@@ -75,7 +75,7 @@ export default function PostureView() {
           {complianceFrameworks.map((cf, i) => (
             <div key={i} className="p-3.5 flex items-center justify-between hover:bg-white/[0.02] transition-colors">
               <div className="flex items-center gap-3">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
                 <div>
                   <div className="text-xs font-medium text-white">{cf.name}</div>
                   <div className="text-[11px] text-zinc-500 mt-0.5">Deterministic validation against latest AST security matrix</div>
@@ -96,7 +96,7 @@ export default function PostureView() {
       <div className="p-5 rounded-xl bg-[#111114] border border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 card-top-shine">
         <div>
           <h4 className="text-xs font-semibold uppercase tracking-wider text-white flex items-center gap-2">
-            <FileText className="w-4 h-4 text-emerald-400" />
+            <FileText className="w-4 h-4 text-sky-400" />
             <span>Generate Executive SOC 2 & ISO-27001 Audit Pack (.md / .json)</span>
           </h4>
           <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
@@ -139,7 +139,7 @@ This automated report verifies that code analyzed under Kavach AI contains zero 
             a.click();
             URL.revokeObjectURL(url);
           }}
-          className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 shrink-0 active:scale-[0.98]"
+          className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 shrink-0 active:scale-[0.98]"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Export Audit Dossier (.md)</span>

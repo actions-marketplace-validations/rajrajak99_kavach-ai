@@ -9,7 +9,7 @@ interface HeaderProps {
 
 export default function Header({ activeViewTitle = "Code Inspector" }: HeaderProps) {
   return (
-    <header className="h-[54px] border-b border-slate-800/80 bg-[#06080F]/85 backdrop-blur-xl px-5 flex items-center justify-between select-none shrink-0 z-20">
+    <header className="h-[54px] border-b border-slate-800/80 bg-[#05070E]/85 backdrop-blur-xl px-5 flex items-center justify-between select-none shrink-0 z-20">
       {/* Breadcrumb & Environment Status */}
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-2 text-xs">

@@ -10,8 +10,8 @@ const config: Config = {
     extend: {
       colors: {
         obsidian: {
-          950: "#06080F", // App background
-          900: "#0B0F19", // Elevated cards & sidebar
+          950: "#05070E", // App background
+          900: "#0B101D", // Elevated cards & sidebar
           850: "#111827", // Hover & inputs
           800: "#1E293B", // Active states
           700: "rgba(255, 255, 255, 0.08)", // Hairline borders
@@ -23,10 +23,10 @@ const config: Config = {
           muted: "#71717A",
         },
         kavachEmerald: {
-          DEFAULT: "#10B981",
-          hover: "#059669",
-          light: "#34D399",
-          glow: "rgba(16, 185, 129, 0.20)",
+          DEFAULT: "#38BDF8",
+          hover: "#0EA5E9",
+          light: "#7DD3FC",
+          glow: "rgba(56, 189, 248, 0.20)",
         },
         kavachIndigo: {
           DEFAULT: "#6366F1",

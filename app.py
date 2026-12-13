@@ -11,10 +11,10 @@ Billion-Dollar Enterprise SaaS Design System (Linear / Stripe / Vercel):
 - Muted Text: #667080 (understated slate)
 - Primary Border: #252B35 (hairline graphite border)
 - Subtle Border: #252B35 (inner divider)
-- Premium Accent: #10B981 (electric cyber emerald)
-- Accent Hover: #059669 (deep cyber emerald)
-- Accent Glow: rgba(16, 185, 129, 0.35)
-- Success: #10B981 (emerald green)
+- Premium Accent: #38BDF8 (electric cyber emerald)
+- Accent Hover: #0EA5E9 (deep cyber emerald)
+- Accent Glow: rgba(56, 189, 248, 0.35)
+- Success: #38BDF8 (emerald green)
 - Warning: #E9A23B (amber)
 - Error / Critical: #F05252 (crimson red)
 """
@@ -74,7 +74,7 @@ from samples.vulnerable_samples import (
 # ----------------- STREAMLIT PAGE CONFIG -----------------
 st.set_page_config(
     page_title="Kavach AI — Enterprise Security Platform",
-    page_icon="🛡️",
+    page_icon=os.path.join(os.path.dirname(__file__), "assets", "kavach_logo.svg"),
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -82,7 +82,7 @@ st.set_page_config(
 # ----------------- CACHED STATIC ASSETS & ENGINES -----------------
 @st.cache_data
 def get_logo_base64():
-    p = os.path.join(os.path.dirname(__file__), "assets", "logo.png")
+    p = os.path.join(os.path.dirname(__file__), "assets", "kavach_logo.svg")
     if os.path.exists(p):
         with open(p, "rb") as f:
             return base64.b64encode(f.read()).decode("utf-8")
@@ -830,12 +830,12 @@ def render_paywall_card(feature_name: str, tier_needed: str = "PRO"):
     """
     plan_title = "Kavach Pro ($29/mo)" if tier_needed == "PRO" else "Growth Team ($99/mo)"
     st.markdown(f"""
-    <div style="background: rgba(18, 23, 32, 0.95); border: 1px solid rgba(16, 185, 129, 0.35); border-left: 4px solid #10B981; border-radius: 8px; padding: 18px 22px; margin: 12px 0 16px 0; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);">
+    <div style="background: rgba(18, 23, 32, 0.95); border: 1px solid rgba(56, 189, 248, 0.35); border-left: 4px solid #38BDF8; border-radius: 8px; padding: 18px 22px; margin: 12px 0 16px 0; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px; flex-wrap:wrap; gap:8px;">
             <div style="font-size: 14.5px; font-weight: 700; color: #F1F3F5;">
                 🔒 {html.escape(feature_name)} requires {plan_title}
             </div>
-            <span style="background: rgba(16, 185, 129, 0.15); color: #10B981; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 4px; border: 1px solid rgba(16, 185, 129, 0.3); letter-spacing: 0.04em;">
+            <span style="background: rgba(56, 189, 248, 0.15); color: #38BDF8; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.3); letter-spacing: 0.04em;">
                 COMMERCIAL LICENSE
             </span>
         </div>
@@ -1058,7 +1058,7 @@ def compute_security_posture(analysis_res: dict, code_str: str) -> dict:
     if score >= 90:
         grade = 'A'
         grade_label = 'Production Ready • Clean Changeset'
-        color = '#22C58B'
+        color = '#38BDF8'
         badge_class = 'posture-a'
     elif score >= 75:
         grade = 'B'
@@ -1171,17 +1171,18 @@ if st.session_state.get("toast_msg"):
 def get_enterprise_css() -> str:
     return """
 <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
     /* =========================================================================
        1. GLOBAL RESET & ENTERPRISE TOKENS (Linear / Vercel / Stripe Standard)
        ========================================================================= */
     :root {
-        --bg-main: #080A0E;
-        --bg-sidebar: #0B0E14;
-        --bg-card: #0F131C;
-        --bg-elevated: #151A26;
-        --primary-accent: #10B981;
-        --primary-hover: #059669;
-        --primary-glow: rgba(16, 185, 129, 0.35);
+        --bg-main: #05070E;
+        --bg-sidebar: #080C16;
+        --bg-card: #0B101D;
+        --bg-elevated: #111827;
+        --primary-accent: #38BDF8;
+        --primary-hover: #0EA5E9;
+        --primary-glow: rgba(56, 189, 248, 0.35);
         --text-primary: #F8FAFC;
         --text-secondary: #94A3B8;
         --text-muted: #64748B;
@@ -1189,7 +1190,7 @@ def get_enterprise_css() -> str:
         --border-subtle: rgba(255, 255, 255, 0.08);
         
         /* Semantic States */
-        --success: #10B981;
+        --success: #38BDF8;
         --warning: #F59E0B;
         --critical: #EF4444;
         --information: #38BDF8;
@@ -1197,20 +1198,20 @@ def get_enterprise_css() -> str:
 
     html {
         overflow-y: scroll !important;
-        background-color: #080A0E !important;
+        background-color: #05070E !important;
     }
     html, body, [class*="css"] {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
         color: #F8FAFC !important;
-        background-color: #080A0E !important;
+        background-color: #05070E !important;
         -webkit-font-smoothing: antialiased;
         letter-spacing: -0.011em;
     }
     .stApp {
-        background-color: #080A0E !important;
-        background-image: 
-            radial-gradient(circle at 50% -10%, rgba(16, 185, 129, 0.07) 0%, transparent 45%),
-            radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.03) 0%, transparent 35%) !important;
+        background-color: #05070E !important;
+        background-image:
+            radial-gradient(ellipse 75% 45% at 20% -5%, rgba(56, 189, 248, 0.09) 0%, transparent 60%),
+            radial-gradient(ellipse 65% 40% at 85% -10%, rgba(99, 102, 241, 0.11) 0%, transparent 55%) !important;
         background-attachment: fixed !important;
     }
 
@@ -1258,8 +1259,8 @@ def get_enterprise_css() -> str:
     div[data-testid="stVerticalBlockBorderWrapper"] {
         border: 1px solid rgba(148, 163, 184, 0.14) !important;
         border-radius: 10px !important;
-        background: #0F1523 !important;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28) !important;
+        background: #0B101D !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 28px rgba(2, 6, 23, 0.45) !important;
         padding: 12px 14px !important;
     }
     div[data-testid="stVerticalBlockBorderWrapper"] > div {
@@ -1270,8 +1271,8 @@ def get_enterprise_css() -> str:
        3. ENTERPRISE SIDEBAR ARCHITECTURE & NAVIGATION
        ========================================================================= */
     section[data-testid="stSidebar"] {
-        background-color: #0B0F19 !important;
-        border-right: 1px solid #1E293B !important;
+        background-color: #080C16 !important;
+        border-right: 1px solid rgba(148, 163, 184, 0.12) !important;
     }
     section[data-testid="stSidebar"] > div {
         background-color: #0B0E14 !important;
@@ -1370,7 +1371,7 @@ def get_enterprise_css() -> str:
         background: #0F131C !important;
         border: 1px solid #1E293B !important;
         border-radius: 6px !important;
-        box-shadow: 0 0 10px rgba(16, 185, 129, 0.25) !important;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.25) !important;
     }
 
     /* =========================================================================
@@ -1394,7 +1395,7 @@ def get_enterprise_css() -> str:
         gap: 6px;
         font-size: 11px;
         font-weight: 600;
-        color: #22C58B;
+        color: #38BDF8;
         background: rgba(34, 197, 139, 0.08);
         border: 1px solid rgba(34, 197, 139, 0.25);
         padding: 2px 9px;
@@ -1451,7 +1452,7 @@ def get_enterprise_css() -> str:
         width: 6px;
         height: 6px;
         border-radius: 50%;
-        background: #22C58B;
+        background: #38BDF8;
         display: inline-block;
     }
 
@@ -1498,9 +1499,9 @@ def get_enterprise_css() -> str:
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4) !important;
     }
     div[data-testid="stButton"] > button:disabled {
-        background: rgba(16, 185, 129, 0.10) !important;
-        color: #10B981 !important;
-        border: 1px solid rgba(16, 185, 129, 0.25) !important;
+        background: rgba(56, 189, 248, 0.10) !important;
+        color: #38BDF8 !important;
+        border: 1px solid rgba(56, 189, 248, 0.25) !important;
         opacity: 1 !important;
         font-weight: 600 !important;
         cursor: default !important;
@@ -1545,8 +1546,8 @@ def get_enterprise_css() -> str:
     div[data-testid="stTextInput"] input:focus,
     div[data-testid="stPasswordInput"] input:focus,
     div[data-testid="stSelectbox"] div[data-baseweb="select"]:focus-within {
-        border-color: #10B981 !important;
-        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25) !important;
+        border-color: #38BDF8 !important;
+        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25) !important;
     }
     div[data-testid="stSelectbox"] div[data-baseweb="select"] {
         background: #151A26 !important;
@@ -1581,8 +1582,8 @@ def get_enterprise_css() -> str:
         padding: 12px 14px !important;
     }
     div[data-testid="stTextArea"] textarea:focus {
-        border-color: #10B981 !important;
-        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25) !important;
+        border-color: #38BDF8 !important;
+        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25) !important;
     }
 
     /* ACE Editor Tokens */
@@ -1601,14 +1602,14 @@ def get_enterprise_css() -> str:
         border-right: 1px solid #1E293B !important;
     }
     .ace_cursor {
-        border-left: 2px solid #10B981 !important;
+        border-left: 2px solid #38BDF8 !important;
     }
     .ace_keyword, .ace_keyword.ace_operator, .ace_storage, .ace_storage.ace_type {
         color: #38BDF8 !important;
         font-weight: 600 !important;
     }
     .ace_string, .ace_string.ace_regexp {
-        color: #10B981 !important;
+        color: #38BDF8 !important;
     }
     .ace_comment {
         color: #667080 !important;
@@ -1652,7 +1653,7 @@ def get_enterprise_css() -> str:
         width: 6px;
         height: 6px;
         border-radius: 50%;
-        background: #22C58B;
+        background: #38BDF8;
         display: inline-block;
     }
     .trust-sep {
@@ -1681,7 +1682,7 @@ def get_enterprise_css() -> str:
     .diag-clean {
         background: rgba(34, 197, 139, 0.10);
         border: 1px solid rgba(34, 197, 139, 0.25);
-        color: #22C58B;
+        color: #38BDF8;
     }
     .diag-syntax, .diag-warning {
         background: rgba(233, 162, 59, 0.10);
@@ -1716,7 +1717,7 @@ def get_enterprise_css() -> str:
     .posture-a {
         background: rgba(34, 197, 139, 0.12);
         border: 1px solid rgba(34, 197, 139, 0.30);
-        color: #22C58B;
+        color: #38BDF8;
     }
     .posture-b {
         background: rgba(146, 155, 168, 0.12);
@@ -1750,7 +1751,7 @@ def get_enterprise_css() -> str:
     .posture-bar-crit { background: #F05252; height: 100%; transition: width 0.3s; }
     .posture-bar-sec { background: #E9A23B; height: 100%; transition: width 0.3s; }
     .posture-bar-perf { background: #929BA8; height: 100%; transition: width 0.3s; }
-    .posture-bar-clean { background: #22C58B; height: 100%; transition: width 0.3s; }
+    .posture-bar-clean { background: #38BDF8; height: 100%; transition: width 0.3s; }
 
     /* Unified Diff Visualizer */
     .diff-unified-box {
@@ -1782,7 +1783,7 @@ def get_enterprise_css() -> str:
         gap: 5px;
     }
     .diff-tag-add {
-        color: #34D399;
+        color: #7DD3FC;
         display: inline-flex;
         align-items: center;
         gap: 5px;
@@ -1797,9 +1798,9 @@ def get_enterprise_css() -> str:
     }
     .diff-add-line {
         background: rgba(34, 197, 139, 0.15);
-        color: #6EE7B7;
+        color: #7DD3FC;
         padding: 5px 12px;
-        border-left: 4px solid #22C58B;
+        border-left: 4px solid #38BDF8;
         white-space: pre-wrap;
         font-size: 11.5px;
         font-weight: 600;
@@ -1880,25 +1881,25 @@ def get_enterprise_css() -> str:
         box-sizing: border-box;
     }
     .pricing-card-featured {
-        border-color: rgba(16, 185, 129, 0.45) !important;
+        border-color: rgba(56, 189, 248, 0.45) !important;
         background: #151A26 !important;
     }
     .pricing-card-active {
-        border-color: rgba(16, 185, 129, 0.50) !important;
+        border-color: rgba(56, 189, 248, 0.50) !important;
     }
     .popular-badge {
         position: absolute;
         top: -10px;
         right: 16px;
-        background: linear-gradient(135deg, #10B981, #059669);
-        color: #040D0A;
+        background: linear-gradient(135deg, #38BDF8, #0EA5E9);
+        color: #FFFFFF;
         font-size: 10px;
         font-weight: 700;
         padding: 2px 8px;
         border-radius: 4px;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
+        box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35);
     }
     .card-tier-title {
         font-size: 14px;
@@ -1957,8 +1958,8 @@ def get_enterprise_css() -> str:
         background: transparent !important;
     }
     div[data-testid="stTabs"] button[aria-selected="true"] {
-        color: #10B981 !important;
-        border-bottom: 2px solid #10B981 !important;
+        color: #38BDF8 !important;
+        border-bottom: 2px solid #38BDF8 !important;
         font-weight: 600 !important;
     }
     section[data-testid="stSidebar"] div[data-testid="stTabs"] button {
@@ -1971,7 +1972,7 @@ def get_enterprise_css() -> str:
     .alert-success {
         background: rgba(34, 197, 139, 0.10);
         border: 1px solid rgba(34, 197, 139, 0.25);
-        color: #22C58B;
+        color: #38BDF8;
         padding: 8px 12px;
         border-radius: 6px;
         font-size: 12px;
@@ -2024,7 +2025,7 @@ with st.sidebar:
                         <stop offset="100%" stop-color="#6366F1" stop-opacity="0.06"/>
                     </linearGradient>
                 </defs>
-                <rect x="2" y="2" width="60" height="60" rx="16" fill="#0B0F19" stroke="url(#stShieldGrad)" stroke-opacity="0.5" stroke-width="1.8"/>
+                <rect x="2" y="2" width="60" height="60" rx="16" fill="#0B0F19" stroke="url(#stShieldGrad)" stroke-opacity="0.45" stroke-width="1.75"/>
                 <path d="M32 10L50 17.2V31.5C50 43.2 42.3 51.6 32 55C21.7 51.6 14 43.2 14 31.5V17.2L32 10Z" fill="url(#stInnerGrad)" stroke="url(#stShieldGrad)" stroke-width="2.4" stroke-linejoin="round"/>
                 <path d="M25 22V42" stroke="#F8FAFC" stroke-width="3.4" stroke-linecap="round"/>
                 <path d="M39.5 22L28.5 32L39.5 42" stroke="#BAE6FD" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -2081,8 +2082,8 @@ with st.sidebar:
             <div style="background:#11151B; border:1px solid #252B35; border-radius:6px; padding:10px; margin-bottom:10px;">
                 <div style="font-size:10px; font-weight:700; color:#667080; letter-spacing:0.04em;">ACTIVE IDENTITY</div>
                 <div style="font-size:12.5px; font-weight:600; color:#F1F3F5; word-break:break-all; margin-top:2px;">{html.escape(user_disp)}</div>
-                <div style="font-size:11px; color:#22C58B; margin-top:4px; font-weight:600; display:flex; align-items:center; gap:5px;">
-                    <span style="width:6px; height:6px; border-radius:50%; background:#22C58B;"></span> {tier_disp}
+                <div style="font-size:11px; color:#38BDF8; margin-top:4px; font-weight:600; display:flex; align-items:center; gap:5px;">
+                    <span style="width:6px; height:6px; border-radius:50%; background:#38BDF8;"></span> {tier_disp}
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -2187,14 +2188,14 @@ with st.sidebar:
     st.markdown("""
     <div style="margin-top:20px; padding-top:12px; border-top:1px solid #252B35; font-size:11px; color:#667080; line-height:1.6; font-family:'JetBrains Mono',monospace;">
         <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;">
-            <span style="width:6px; height:6px; border-radius:50%; background:#10B981; display:inline-block; box-shadow:0 0 6px #10B981;"></span>
+            <span style="width:6px; height:6px; border-radius:50%; background:#38BDF8; display:inline-block; box-shadow:0 0 6px #38BDF8;"></span>
             <span style="color:#F1F3F5; font-weight:500;">100% Offline AST Engine</span>
         </div>
         <div style="color:#667080; font-size:10.5px; margin-bottom:8px;">Zero Code Retention • Air-Gapped</div>
         <div style="background:#11151B; border:1px solid #252B35; border-radius:6px; padding:6px 8px; font-size:10.5px; color:#929BA8; margin-bottom:8px;">
             <code>kavach --login &lt;KEY&gt;</code>
         </div>
-        <a href="https://kavach-security.vercel.app" target="_blank" style="display:flex; align-items:center; justify-content:center; gap:6px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.25); border-radius:6px; padding:6px 8px; color:#10B981; font-size:11px; font-weight:600; text-decoration:none; transition:all 0.2s ease;">
+        <a href="https://kavach-security.vercel.app" target="_blank" style="display:flex; align-items:center; justify-content:center; gap:6px; background:rgba(56, 189, 248,0.08); border:1px solid rgba(56, 189, 248,0.25); border-radius:6px; padding:6px 8px; color:#38BDF8; font-size:11px; font-weight:600; text-decoration:none; transition:all 0.2s ease;">
             ⚡ Next.js Monaco Console &rarr;
         </a>
     </div>
@@ -2248,7 +2249,7 @@ with top_col2:
     with t_sub3:
         st.markdown("""
         <div style="display:flex; justify-content:center;">
-            <a href="https://github.com/marketplace/actions/kavach-ai-security-inspector" target="_blank" style="background:linear-gradient(135deg,#10B981,#059669); color:#040D0A; font-weight:700; font-size:11.5px; padding:5px 10px; border-radius:6px; text-decoration:none; white-space:nowrap;">Install GitHub Action</a>
+            <a href="https://github.com/marketplace/actions/kavach-ai-security-inspector" target="_blank" style="background:linear-gradient(135deg,#0EA5E9 0%,#6366F1 100%); color:#FFFFFF; font-weight:600; font-size:11.5px; padding:6px 12px; border-radius:8px; text-decoration:none; white-space:nowrap; box-shadow:0 2px 14px rgba(56,189,248,0.28);">Install GitHub Action</a>
         </div>
         """, unsafe_allow_html=True)
     with t_sub4:
@@ -2258,7 +2259,7 @@ with top_col2:
             with st.popover(f"👤 {disp_name}", use_container_width=True):
                 st.markdown(f"""
                 <div style="font-weight:600; color:#F1F3F5; font-size:13px; margin-bottom:4px;">{html.escape(em)}</div>
-                <div style="font-size:11.5px; color:#22C58B; margin-bottom:8px;">● {st.session_state.get('license_tier', 'Community Free')}</div>
+                <div style="font-size:11.5px; color:#38BDF8; margin-bottom:8px;">● {st.session_state.get('license_tier', 'Community Free')}</div>
                 """, unsafe_allow_html=True)
                 st.markdown(badge_html, unsafe_allow_html=True)
                 if st.session_state.get("license_key"):
@@ -2319,14 +2320,14 @@ st.markdown("<div style='border-bottom:1px solid #1E293B; margin-bottom:12px;'><
 
 # ----------------- ENTERPRISE PORTAL ANNOUNCEMENT BANNER -----------------
 st.markdown("""
-<div style="background: linear-gradient(90deg, rgba(16, 185, 129, 0.10) 0%, rgba(15, 23, 42, 0.6) 100%); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 8px; padding: 10px 16px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 0 15px rgba(16, 185, 129, 0.08);">
+<div style="background: linear-gradient(90deg, rgba(14, 165, 233, 0.10) 0%, rgba(99, 102, 241, 0.10) 55%, rgba(11, 16, 29, 0.85) 100%); border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 10px; padding: 10px 16px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 0 15px rgba(56, 189, 248, 0.08);">
     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-        <span style="background: rgba(16, 185, 129, 0.2); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.06em; font-family: monospace;">v1.6.0 ENGINE LIVE</span>
+        <span style="background: rgba(56, 189, 248, 0.2); color: #38BDF8; border: 1px solid rgba(56, 189, 248, 0.4); font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.06em; font-family: monospace;">v1.6.1 ENGINE LIVE</span>
         <span style="font-size: 13px; color: #F8FAFC; font-weight: 500;">
-            Upgraded with <strong style="color: #10B981;">Public GitHub Repo Scanner</strong>, <strong style="color: #10B981;">BenchProctor v2026.12.01 Verified AST</strong>, <code>.kavach.yml</code> Rules &amp; Real <code>git apply</code> Patches!
+            Upgraded with <strong style="color: #38BDF8;">Public GitHub Repo Scanner</strong>, <strong style="color: #38BDF8;">BenchProctor v2026.12.01 Verified AST</strong>, <code>.kavach.yml</code> Rules &amp; Real <code>git apply</code> Patches!
         </span>
     </div>
-    <a href="https://kavach-security.vercel.app" target="_blank" style="background: linear-gradient(135deg, #10B981 0%, #059669 100%); color: #040D0A; font-weight: 700; font-size: 12px; padding: 6px 16px; border-radius: 6px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 0 14px rgba(16, 185, 129, 0.4); transition: all 0.2s ease;">
+    <a href="https://kavach-security.vercel.app" target="_blank" style="background: linear-gradient(135deg, #0EA5E9 0%, #6366F1 100%); color: #FFFFFF; font-weight: 600; font-size: 12px; padding: 6px 16px; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 16px rgba(99, 102, 241, 0.35); transition: all 0.2s ease;">
         ⚡ Launch Vercel Portal &rarr;
     </a>
 </div>
@@ -2336,8 +2337,8 @@ st.markdown("""
 if st.session_state.get("pending_activation"):
     pending = st.session_state.pending_activation
     st.markdown("""
-    <div style="background: rgba(16, 185, 129, 0.10); border: 1.5px solid #10B981; border-radius: 8px; padding: 14px 18px; margin-top: 14px; margin-bottom: 14px; box-shadow: 0 4px 20px rgba(16, 185, 129, 0.15);">
-        <div style="font-weight: 700; color: #10B981; font-size: 15px;">🎉 Payment Verified! Set Up Your Permanent Account</div>
+    <div style="background: rgba(56, 189, 248, 0.10); border: 1.5px solid #38BDF8; border-radius: 8px; padding: 14px 18px; margin-top: 14px; margin-bottom: 14px; box-shadow: 0 4px 20px rgba(56, 189, 248, 0.15);">
+        <div style="font-weight: 700; color: #38BDF8; font-size: 15px;">🎉 Payment Verified! Set Up Your Permanent Account</div>
         <div style="color: #94A3B8; font-size: 12.5px; margin-top: 2px;">
             Set your password below to permanently link your signed license across sessions and browser restarts.
         </div>
@@ -2527,7 +2528,7 @@ def render_project_archive_inspector():
             </div>
             """, unsafe_allow_html=True)
         with k2:
-            crit_color = "#F05252" if cf_findings else "#22C58B"
+            crit_color = "#F05252" if cf_findings else "#38BDF8"
             st.markdown(f"""
             <div class="kpi-card">
                 <div class="kpi-label">Cross-File Taint Traces</div>
@@ -2536,7 +2537,7 @@ def render_project_archive_inspector():
             </div>
             """, unsafe_allow_html=True)
         with k3:
-            sca_color = "#F05252" if reachable_count > 0 else "#22C58B"
+            sca_color = "#F05252" if reachable_count > 0 else "#38BDF8"
             st.markdown(f"""
             <div class="kpi-card">
                 <div class="kpi-label">Reachable CVEs</div>
@@ -2547,7 +2548,7 @@ def render_project_archive_inspector():
         with k4:
             is_passed = (len(cf_findings) == 0 and reachable_count == 0 and metrics.get('critical', 0) == 0)
             verdict = "PASSED" if is_passed else "BLOCKED"
-            v_color = "#22C58B" if is_passed else "#F05252"
+            v_color = "#38BDF8" if is_passed else "#F05252"
             st.markdown(f"""
             <div class="kpi-card">
                 <div class="kpi-label">CI Gate Verdict</div>
@@ -2594,7 +2595,7 @@ def render_project_archive_inspector():
                 </div>
                 """, unsafe_allow_html=True)
         else:
-            st.markdown("<div style='font-size:12.5px; color:#22C58B; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.3); padding:10px 14px; border-radius:6px; margin-bottom:14px;'>✓ No cross-file taint leaks detected across modules.</div>", unsafe_allow_html=True)
+            st.markdown("<div style='font-size:12.5px; color:#38BDF8; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.3); padding:10px 14px; border-radius:6px; margin-bottom:14px;'>✓ No cross-file taint leaks detected across modules.</div>", unsafe_allow_html=True)
 
         st.markdown("<div style='margin-top:16px;'></div>", unsafe_allow_html=True)
 
@@ -2602,7 +2603,7 @@ def render_project_archive_inspector():
         st.markdown("<div style='font-size:14px; font-weight:600; color:#F1F3F5; margin-bottom:10px;'>📦 Software Composition Analysis (SCA) & AST Reachability</div>", unsafe_allow_html=True)
         if sca_f:
             for s in sca_f:
-                b_color = "#F05252" if s.is_reachable else "#22C58B"
+                b_color = "#F05252" if s.is_reachable else "#38BDF8"
                 callers_str = ", ".join(f"`{html.escape(f)}`" for f in s.imported_files[:3]) if s.imported_files else "None (Unimported Library)"
                 pkg_escaped = html.escape(str(s.package_name))
                 inst_escaped = html.escape(str(s.installed_version))
@@ -2626,7 +2627,7 @@ def render_project_archive_inspector():
                 </div>
                 """, unsafe_allow_html=True)
         else:
-            st.markdown("<div style='font-size:12.5px; color:#22C58B; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.3); padding:10px 14px; border-radius:6px; margin-bottom:14px;'>✓ All declared dependencies pass known CVE advisory checks.</div>", unsafe_allow_html=True)
+            st.markdown("<div style='font-size:12.5px; color:#38BDF8; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.3); padding:10px 14px; border-radius:6px; margin-bottom:14px;'>✓ All declared dependencies pass known CVE advisory checks.</div>", unsafe_allow_html=True)
 
         st.markdown("<div style='margin-top:20px;'></div>", unsafe_allow_html=True)
 
@@ -2692,8 +2693,8 @@ def render_github_repo_scanner():
         m = res["metrics"]
         posture = res["posture"]
         is_pass = (res["status"] == "PASSED")
-        badge_bg = "rgba(16,185,129,0.15)" if is_pass else "rgba(240,82,82,0.15)"
-        badge_fg = "#10B981" if is_pass else "#F05252"
+        badge_bg = "rgba(56, 189, 248,0.15)" if is_pass else "rgba(240,82,82,0.15)"
+        badge_fg = "#38BDF8" if is_pass else "#F05252"
         st.markdown(f"""
         <div style="background:#11151B; border:1px solid #252B35; border-radius:10px; padding:16px 20px; margin-bottom:16px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
@@ -2710,7 +2711,7 @@ def render_github_repo_scanner():
                         </span>
                     </div>
                     <div style="font-size:12px; color:#94A3B8; font-family:'JetBrains Mono',monospace; margin-top:6px;">
-                        Scanned {repo_meta['files_scanned']} source files (of {repo_meta['total_archive_files']} archive files) in <span style="color:#10B981; font-weight:600;">{res['latency_ms']} ms</span> (AST engine: {res['scan_ms']} ms)
+                        Scanned {repo_meta['files_scanned']} source files (of {repo_meta['total_archive_files']} archive files) in <span style="color:#38BDF8; font-weight:600;">{res['latency_ms']} ms</span> (AST engine: {res['scan_ms']} ms)
                     </div>
                 </div>
                 <div style="display:flex; gap:10px; font-family:'JetBrains Mono',monospace;">
@@ -2792,11 +2793,11 @@ if active_tab == "Inspector":
             Sub-16ms deterministic AST analysis with zero retention, public GitHub repo scanning, and 1-click surgical fixes.
         </div>
         <div class="trust-strip" style="background: rgba(15, 19, 28, 0.7); border: 1px solid rgba(255, 255, 255, 0.08); backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);">
-            <span><span class="trust-dot" style="background: #10B981; box-shadow: 0 0 6px #10B981;"></span> Zero Retention</span>
+            <span><span class="trust-dot" style="background: #38BDF8; box-shadow: 0 0 6px #38BDF8;"></span> Zero Retention</span>
             <span class="trust-sep" style="color: #334155;">•</span>
             <span style="color: #F8FAFC;">⚡ 100% Offline AST Engine</span>
             <span class="trust-sep" style="color: #334155;">•</span>
-            <span style="color: #10B981; font-weight: 600;">🛡️ 1-Click Surgical Fixes</span>
+            <span style="color: #38BDF8; font-weight: 600;">🛡️ 1-Click Surgical Fixes</span>
             <span class="trust-sep" style="color: #334155;">•</span>
             <a href="https://github.com/rajrajak99/kavach-ai" target="_blank" class="trust-link">★ Star on GitHub</a>
         </div>
@@ -3258,7 +3259,7 @@ if active_tab == "Inspector":
                     if is_interactive_demo and not st.session_state.is_pro_user:
                         st.markdown(
                             "<div style='margin-top:10px; padding:10px 14px; background:#171C24; border:1px solid rgba(34,197,94,0.3); border-radius:6px; margin-bottom:8px;'>"
-                            "<div style='color:#22C58B; font-weight:600; font-size:12px; margin-bottom:2px;'>🎉 Patch Applied Successfully!</div>"
+                            "<div style='color:#38BDF8; font-weight:600; font-size:12px; margin-bottom:2px;'>🎉 Patch Applied Successfully!</div>"
                             "<div style='color:#929BA8; font-size:11.5px;'>Code is now verified 100% clean and ready for merge. Click below to reload the demo or paste your code.</div>"
                             "</div>",
                             unsafe_allow_html=True
@@ -3350,7 +3351,7 @@ if active_tab == "Inspector":
                                 )
                                 if is_interactive_demo and not st.session_state.is_pro_user:
                                     st.markdown(
-                                        "<div style='font-size:11px; color:#22C58B; margin-top:3px; margin-bottom:8px; text-align:center; font-family:Inter, sans-serif;'>"
+                                        "<div style='font-size:11px; color:#38BDF8; margin-top:3px; margin-bottom:8px; text-align:center; font-family:Inter, sans-serif;'>"
                                         "✨ <b>Live Auto-Remediation:</b> Click to atomically replace vulnerable AST node with parameterized fix."
                                         "</div>",
                                         unsafe_allow_html=True
@@ -3510,14 +3511,14 @@ elif active_tab == "Live Benchmark":
         <tbody>
             <tr>
                 <td class="bench-td"><b>Median Scan Latency (5k LOC)</b></td>
-                <td class="bench-td bench-highlight" style="color:#22C58B;"><b>14 ms (Sub-second)</b></td>
+                <td class="bench-td bench-highlight" style="color:#38BDF8;"><b>14 ms (Sub-second)</b></td>
                 <td class="bench-td">1,820 ms</td>
                 <td class="bench-td">4,200 ms (Cloud API)</td>
                 <td class="bench-td">380 ms</td>
             </tr>
             <tr>
                 <td class="bench-td"><b>False Positive Rate</b></td>
-                <td class="bench-td bench-highlight" style="color:#22C58B;"><b>0.0% (Zero Noise)</b></td>
+                <td class="bench-td bench-highlight" style="color:#38BDF8;"><b>0.0% (Zero Noise)</b></td>
                 <td class="bench-td">18.4%</td>
                 <td class="bench-td">22.7%</td>
                 <td class="bench-td">31.2%</td>
@@ -3531,14 +3532,14 @@ elif active_tab == "Live Benchmark":
             </tr>
             <tr>
                 <td class="bench-td"><b>Data Privacy & Retention</b></td>
-                <td class="bench-td bench-highlight" style="color:#22C58B;"><b>100% Offline (Zero Retention)</b></td>
+                <td class="bench-td bench-highlight" style="color:#38BDF8;"><b>100% Offline (Zero Retention)</b></td>
                 <td class="bench-td">CLI / Cloud Sync</td>
                 <td class="bench-td">Cloud Required</td>
                 <td class="bench-td">Local CLI</td>
             </tr>
             <tr>
                 <td class="bench-td"><b>Intra-Procedural Taint Tracking</b></td>
-                <td class="bench-td bench-highlight" style="color:#22C58B;"><b>Native Free & Pro</b></td>
+                <td class="bench-td bench-highlight" style="color:#38BDF8;"><b>Native Free & Pro</b></td>
                 <td class="bench-td">Paid Pro Only ($480/yr)</td>
                 <td class="bench-td">Paid Enterprise ($1k+/yr)</td>
                 <td class="bench-td">No</td>
@@ -3598,23 +3599,23 @@ elif active_tab == "Live Benchmark":
         <div class="diag-banner diag-clean" style="margin-top:14px; font-size:13px;">
             <span style="font-size:18px;">⚡</span>
             <div>
-                <div style="font-weight:600; font-size:13px; color:#22C58B;">Live Engine Benchmark Passed in {br['elapsed_ms']} ms!</div>
+                <div style="font-weight:600; font-size:13px; color:#38BDF8;">Live Engine Benchmark Passed in {br['elapsed_ms']} ms!</div>
                 <div style="font-size:12px; opacity:0.9;">Successfully evaluated {br['test_suites']} polyglot test suites (Python, Node.js, TypeScript, Go, C++, Terraform). Caught {br['total_findings']} critical vulnerabilities with <b>0 false positives</b>.</div>
             </div>
         </div>
         """, unsafe_allow_html=True)
 
     st.markdown("""
-    <div style="margin-top:16px; background:#11151B; border:1px solid #10B98144; border-radius:10px; padding:16px 20px; font-size:12.5px; color:#94A3B8;">
+    <div style="margin-top:16px; background:#11151B; border:1px solid #38BDF844; border-radius:10px; padding:16px 20px; font-size:12.5px; color:#94A3B8;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <span style="font-weight:700; color:#10B981; font-size:13px;">✅ Uncalibrated Out-of-Sample Holdout — BenchProctor v2026.12.01 (scorer 2.0)</span>
-            <span style="background:rgba(16,185,129,0.12); color:#10B981; font-family:'JetBrains Mono',monospace; font-size:11px; padding:2px 8px; border-radius:4px; border:1px solid rgba(16,185,129,0.3);">1.000 CWE Naming Precision</span>
+            <span style="font-weight:700; color:#38BDF8; font-size:13px;">✅ Uncalibrated Out-of-Sample Holdout — BenchProctor v2026.12.01 (scorer 2.0)</span>
+            <span style="background:rgba(56, 189, 248,0.12); color:#38BDF8; font-family:'JetBrains Mono',monospace; font-size:11px; padding:2px 8px; border-radius:4px; border:1px solid rgba(56, 189, 248,0.3);">1.000 CWE Naming Precision</span>
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
             <div style="background:#0B0E13; border:1px solid #1E293B; border-radius:8px; padding:12px 14px;">
                 <div style="display:flex; justify-content:space-between; font-weight:600; color:#F8FAFC; margin-bottom:4px;">
                     <span>Python Holdout (7 Folders · 2,160 Cases)</span>
-                    <span style="color:#10B981; font-family:'JetBrains Mono',monospace;">0.83% Flat FPR</span>
+                    <span style="color:#38BDF8; font-family:'JetBrains Mono',monospace;">0.83% Flat FPR</span>
                 </div>
                 <div style="font-size:11.5px; line-height:1.5;">
                     9 FP / 1,080 safe cases across Django, FastAPI, and Flask generations (<b>0.6% FPR</b> on FastAPI &amp; Flask). <b>1.000</b> CWE Naming Precision (144/144) on CWE-78, CWE-89, and CWE-502.
@@ -3623,7 +3624,7 @@ elif active_tab == "Live Benchmark":
             <div style="background:#0B0E13; border:1px solid #1E293B; border-radius:8px; padding:12px 14px;">
                 <div style="display:flex; justify-content:space-between; font-weight:600; color:#F8FAFC; margin-bottom:4px;">
                     <span>Overall 19-Folder Holdout (6,240 Cases)</span>
-                    <span style="color:#10B981; font-family:'JetBrains Mono',monospace;">1.89% Flat FPR</span>
+                    <span style="color:#38BDF8; font-family:'JetBrains Mono',monospace;">1.89% Flat FPR</span>
                 </div>
                 <div style="font-size:11.5px; line-height:1.5;">
                     Evaluated across Python, JS, TypeScript, and Go with <b>1.000</b> CWE Naming Precision (212/212). Upgraded in <b>v1.6.0</b> with TypeScript type-annotation stripping &amp; shared JS/TS sanitizer flow analysis.
@@ -3636,9 +3637,9 @@ elif active_tab == "Live Benchmark":
     st.markdown("""
     <div style="margin-top:12px; background:#11151B; border:1px solid #252B35; border-radius:8px; padding:12px 16px; font-size:12px; color:#929BA8;">
         <b style="color:#F1F3F5;">Reproducible Repo Check (<code>python scripts/benchmark_local.py</code>):</b>
-        <code>core/</code> self-scan (23 files, 6,863 LOC) &rarr; <b style="color:#10B981;">0 findings (PASSED)</b> &nbsp;|&nbsp;
+        <code>core/</code> self-scan (23 files, 6,863 LOC) &rarr; <b style="color:#38BDF8;">0 findings (PASSED)</b> &nbsp;|&nbsp;
         <code>samples/enterprise_vulnerable_system.py</code> (1,510 LOC) &rarr; <b style="color:#F05252;">9 critical/security findings caught</b> &nbsp;|&nbsp;
-        <code>pytest -o pythonpath=. tests/</code> &rarr; <b style="color:#10B981;">147+ passing</b>.
+        <code>pytest -o pythonpath=. tests/</code> &rarr; <b style="color:#38BDF8;">147+ passing</b>.
     </div>
     """, unsafe_allow_html=True)
 
@@ -3752,7 +3753,7 @@ elif active_tab == "Pricing":
         growth_active = "pricing-card-active" if is_team else ""
         st.markdown(f"""
         <div class="pricing-card pricing-card-featured {growth_active}">
-            <div class="popular-badge" style="background:linear-gradient(135deg, #10B981, #059669); color:#040D0A; font-weight:700; border:none; box-shadow:0 2px 8px rgba(16,185,129,0.35);">🔥 Most Popular For Startups</div>
+            <div class="popular-badge" style="background:linear-gradient(135deg, #38BDF8, #0EA5E9); color:#FFFFFF; font-weight:700; border:none; box-shadow:0 2px 8px rgba(56, 189, 248,0.35);">🔥 Most Popular For Startups</div>
             <div class="card-tier-title">Growth Team</div>
             <div class="card-tier-amt">{growth_price}<span style="font-size:14px; color:#64748B; font-weight:500;">/mo</span></div>
             <div class="card-tier-sub">{growth_sub}</div>
@@ -3832,14 +3833,14 @@ elif active_tab == "Pricing":
                 <span style="font-size: 15px; font-weight: 700; color: #F8FAFC;">💰 Transparent ROI: Kavach AI vs Legacy Security Scanners</span>
                 <div style="font-size: 12px; color: #94A3B8; margin-top: 2px;">Why modern engineering teams choose Kavach AI over noisy legacy tools.</div>
             </div>
-            <span style="background: rgba(16, 185, 129, 0.15); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); font-weight: 700; font-size: 11.5px; padding: 4px 10px; border-radius: 6px; box-shadow: 0 0 10px rgba(16, 185, 129, 0.2);">Save $3,810+ Every Single Year</span>
+            <span style="background: rgba(56, 189, 248, 0.15); color: #38BDF8; border: 1px solid rgba(56, 189, 248, 0.3); font-weight: 700; font-size: 11.5px; padding: 4px 10px; border-radius: 6px; box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);">Save $3,810+ Every Single Year</span>
         </div>
         <div style="overflow-x: auto;">
             <table style="width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left;">
                 <thead>
                     <tr style="background: #0B0E14; color: #64748B; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #1E293B;">
                         <th style="padding: 12px 16px;">Feature / Metric</th>
-                        <th style="padding: 12px 16px; background: rgba(16, 185, 129, 0.10); color: #10B981; font-weight: 700; border-left: 1px solid rgba(16, 185, 129, 0.25); border-right: 1px solid rgba(16, 185, 129, 0.25);">🛡️ Kavach AI (Growth Team)</th>
+                        <th style="padding: 12px 16px; background: rgba(56, 189, 248, 0.10); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">🛡️ Kavach AI (Growth Team)</th>
                         <th style="padding: 12px 16px;">Semgrep Team</th>
                         <th style="padding: 12px 16px;">Snyk Developer</th>
                     </tr>
@@ -3847,49 +3848,49 @@ elif active_tab == "Pricing":
                 <tbody style="color: #94A3B8;">
                     <tr style="border-bottom: 1px solid #1E293B;">
                         <td style="padding: 12px 16px; font-weight: 600; color: #F8FAFC;">Monthly Cost</td>
-                        <td style="padding: 12px 16px; background: rgba(16, 185, 129, 0.05); color: #10B981; font-weight: 700; border-left: 1px solid rgba(16, 185, 129, 0.25); border-right: 1px solid rgba(16, 185, 129, 0.25);">$99 / month</td>
+                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">$99 / month</td>
                         <td style="padding: 12px 16px;">$400 / month</td>
                         <td style="padding: 12px 16px;">$500 / month</td>
                     </tr>
                     <tr style="border-bottom: 1px solid #1E293B;">
                         <td style="padding: 12px 16px; font-weight: 600; color: #F8FAFC;">Annual Subscription</td>
-                        <td style="padding: 12px 16px; background: rgba(16, 185, 129, 0.05); color: #10B981; font-weight: 700; border-left: 1px solid rgba(16, 185, 129, 0.25); border-right: 1px solid rgba(16, 185, 129, 0.25);">$990 / year</td>
+                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">$990 / year</td>
                         <td style="padding: 12px 16px;">$4,800 / year</td>
                         <td style="padding: 12px 16px;">$6,000 / year</td>
                     </tr>
                     <tr style="border-bottom: 1px solid #1E293B;">
                         <td style="padding: 12px 16px; font-weight: 600; color: #F8FAFC;">Per-Seat Developer Tax</td>
-                        <td style="padding: 12px 16px; background: rgba(16, 185, 129, 0.05); color: #10B981; font-weight: 700; border-left: 1px solid rgba(16, 185, 129, 0.25); border-right: 1px solid rgba(16, 185, 129, 0.25);">$0 (Zero Per-Seat Fee)</td>
+                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">$0 (Zero Per-Seat Fee)</td>
                         <td style="padding: 12px 16px;">$40 to $65 / seat / mo</td>
                         <td style="padding: 12px 16px;">$50 to $95 / seat / mo</td>
                     </tr>
                     <tr style="border-bottom: 1px solid #1E293B;">
                         <td style="padding: 12px 16px; font-weight: 600; color: #F8FAFC;">CI/CD Scan Latency</td>
-                        <td style="padding: 12px 16px; background: rgba(16, 185, 129, 0.05); color: #10B981; font-weight: 700; border-left: 1px solid rgba(16, 185, 129, 0.25); border-right: 1px solid rgba(16, 185, 129, 0.25);">&lt; 16ms (Instant AST)</td>
+                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">&lt; 16ms (Instant AST)</td>
                         <td style="padding: 12px 16px;">2 to 8 seconds</td>
                         <td style="padding: 12px 16px;">15 to 45 seconds</td>
                     </tr>
                     <tr style="border-bottom: 1px solid #1E293B;">
                         <td style="padding: 12px 16px; font-weight: 600; color: #F8FAFC;">False Positive Rate</td>
-                        <td style="padding: 12px 16px; background: rgba(16, 185, 129, 0.05); color: #10B981; font-weight: 700; border-left: 1px solid rgba(16, 185, 129, 0.25); border-right: 1px solid rgba(16, 185, 129, 0.25);">0% (Verified AST Taint)</td>
+                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">0% (Verified AST Taint)</td>
                         <td style="padding: 12px 16px;">15% - 25% (High noise)</td>
                         <td style="padding: 12px 16px;">30% - 40% (Very noisy)</td>
                     </tr>
                     <tr style="border-bottom: 1px solid #1E293B;">
                         <td style="padding: 12px 16px; font-weight: 600; color: #F8FAFC;">1-Click Auto-Remediation</td>
-                        <td style="padding: 12px 16px; background: rgba(16, 185, 129, 0.05); color: #10B981; font-weight: 700; border-left: 1px solid rgba(16, 185, 129, 0.25); border-right: 1px solid rgba(16, 185, 129, 0.25);">Included (Direct GitHub Diffs)</td>
+                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">Included (Direct GitHub Diffs)</td>
                         <td style="padding: 12px 16px;">Basic (Requires manual edits)</td>
                         <td style="padding: 12px 16px;">PR bot (Frequent breakages)</td>
                     </tr>
                     <tr style="border-bottom: 1px solid #1E293B;">
                         <td style="padding: 12px 16px; font-weight: 600; color: #F8FAFC;">Pre-Audit Compliance Reports</td>
-                        <td style="padding: 12px 16px; background: rgba(16, 185, 129, 0.05); color: #10B981; font-weight: 700; border-left: 1px solid rgba(16, 185, 129, 0.25); border-right: 1px solid rgba(16, 185, 129, 0.25);">SOC 2 / ISO 27001 / GDPR PDF</td>
+                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">SOC 2 / ISO 27001 / GDPR PDF</td>
                         <td style="padding: 12px 16px;">Enterprise ($$$) only</td>
                         <td style="padding: 12px 16px;">Expensive add-on</td>
                     </tr>
-                    <tr style="background: rgba(16, 185, 129, 0.06);">
+                    <tr style="background: rgba(56, 189, 248, 0.06);">
                         <td style="padding: 14px 16px; font-weight: 700; color: #F8FAFC;">Annual Team Cost</td>
-                        <td style="padding: 14px 16px; background: rgba(16, 185, 129, 0.12); color: #10B981; font-weight: 800; font-size: 14px; border-left: 1px solid rgba(16, 185, 129, 0.35); border-right: 1px solid rgba(16, 185, 129, 0.35);">$990 / year</td>
+                        <td style="padding: 14px 16px; background: rgba(56, 189, 248, 0.12); color: #38BDF8; font-weight: 800; font-size: 14px; border-left: 1px solid rgba(56, 189, 248, 0.35); border-right: 1px solid rgba(56, 189, 248, 0.35);">$990 / year</td>
                         <td style="padding: 14px 16px; color: #F05252; font-weight: 700;">$4,800 / year</td>
                         <td style="padding: 14px 16px; color: #F05252; font-weight: 700;">$6,000 / year</td>
                     </tr>
@@ -3938,7 +3939,7 @@ elif active_tab == "Pricing":
             r_col1, r_col2 = st.columns([3, 1.2], vertical_alignment="center")
             with r_col1:
                 st.markdown(f"""
-                <div style="font-size:13px; color:#22C58B; font-weight:600;">
+                <div style="font-size:13px; color:#38BDF8; font-weight:600;">
                     ✓ Active License: <code>{st.session_state.license_key[:18]}...</code>
                 </div>
                 <div style="font-size:11.5px; color:#929BA8;">

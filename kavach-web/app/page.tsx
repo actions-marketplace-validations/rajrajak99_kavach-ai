@@ -161,7 +161,7 @@ export default function Home() {
     score: 100,
     grade: "A",
     gradeLabel: "Deterministic AST Verified",
-    color: "#10B981",
+    color: "#38BDF8",
     cvssMax: 0,
   };
 
@@ -395,7 +395,7 @@ ${f.fixed_code}
     score: rawPosture.score ?? 100,
     grade: rawPosture.grade ?? "A",
     gradeLabel: rawPosture.gradeLabel || rawPosture.grade_label || "Deterministic AST Verified",
-    color: rawPosture.color || "#22C58B",
+    color: rawPosture.color || "#38BDF8",
     cvssMax: Number(rawPosture.cvssMax ?? rawPosture.cvss_max ?? 0),
   };
 
@@ -434,9 +434,9 @@ ${f.fixed_code}
         {activeView === "inspector" && (
           <div className="flex-1 flex flex-col overflow-hidden">
             {/* Scan Any Public GitHub Repo URL Hero Bar */}
-            <div className="bg-[#0B0D11] border-b border-emerald-500/20 px-4 sm:px-6 py-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 shrink-0">
+            <div className="bg-[#0B0D11] border-b border-sky-500/20 px-4 sm:px-6 py-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 shrink-0">
               <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                <div className="flex items-center gap-1.5 text-emerald-400 shrink-0">
+                <div className="flex items-center gap-1.5 text-sky-400 shrink-0">
                   <GitBranch className="w-4 h-4" />
                   <span className="text-[11px] font-semibold uppercase tracking-wider hidden sm:inline">
                     Scan Public GitHub Repo:
@@ -454,12 +454,12 @@ ${f.fixed_code}
                     value={repoInput}
                     onChange={(e) => setRepoInput(e.target.value)}
                     placeholder="Enter any public GitHub repo (e.g. owner/repo or https://github.com/owner/repo)"
-                    className="flex-1 min-w-0 bg-[#0B0F19] border border-white/[0.12] focus:border-emerald-500/60 rounded-lg px-3 py-1.5 text-xs font-mono text-white placeholder-zinc-500 outline-none transition-colors"
+                    className="flex-1 min-w-0 bg-[#0B0F19] border border-white/[0.12] focus:border-sky-500/60 rounded-lg px-3 py-1.5 text-xs font-mono text-white placeholder-zinc-500 outline-none transition-colors"
                   />
                   <button
                     type="submit"
                     disabled={isScanningRepo || !repoInput.trim()}
-                    className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 shrink-0 active:scale-[0.98]"
+                    className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 shrink-0 active:scale-[0.98]"
                   >
                     {isScanningRepo ? (
                       <>
@@ -484,7 +484,7 @@ ${f.fixed_code}
                     type="button"
                     onClick={() => handleScanRepo(preset)}
                     disabled={isScanningRepo}
-                    className="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-emerald-500/15 hover:text-emerald-400 border border-white/[0.08] hover:border-emerald-500/30 transition-colors shrink-0"
+                    className="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-sky-500/15 hover:text-sky-400 border border-white/[0.08] hover:border-sky-500/30 transition-colors shrink-0"
                   >
                     {preset}
                   </button>
@@ -511,7 +511,7 @@ ${f.fixed_code}
                   onClick={() => setInspectorMode("repo")}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
                     inspectorMode === "repo"
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shadow-sm font-semibold"
+                      ? "bg-sky-500/20 text-sky-300 border border-sky-500/30 shadow-sm font-semibold"
                       : "text-zinc-400 hover:text-zinc-200"
                   }`}
                 >
@@ -545,9 +545,9 @@ ${f.fixed_code}
                 <div className="max-w-6xl mx-auto space-y-5">
                   {isScanningRepo ? (
                     <div className="p-10 rounded-xl bg-[#0B0F19] border border-white/[0.08] text-center space-y-3 card-top-shine">
-                      <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mx-auto" />
+                      <Loader2 className="w-8 h-8 text-sky-400 animate-spin mx-auto" />
                       <h3 className="text-sm font-semibold text-white">
-                        Fetching &amp; Scanning <span className="font-mono text-emerald-400">{repoInput}</span>...
+                        Fetching &amp; Scanning <span className="font-mono text-sky-400">{repoInput}</span>...
                       </h3>
                       <p className="text-xs text-zinc-400">
                         Streaming repository archive, filtering source files across Python, JS/TS, Go, C/C++, and Terraform, and running AST taint checks.
@@ -563,7 +563,7 @@ ${f.fixed_code}
                     </div>
                   ) : !repoScanResult ? (
                     <div className="p-8 rounded-xl bg-[#0B0F19] border border-white/[0.08] text-center space-y-3 card-top-shine">
-                      <GitBranch className="w-7 h-7 text-emerald-400 mx-auto" />
+                      <GitBranch className="w-7 h-7 text-sky-400 mx-auto" />
                       <h3 className="text-sm font-semibold text-white">
                         Paste Any Public GitHub Repo Above to Scan in Seconds
                       </h3>
@@ -581,7 +581,7 @@ ${f.fixed_code}
                               href={repoScanResult.repo.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-base font-bold font-mono text-white hover:text-emerald-400 flex items-center gap-1.5"
+                              className="text-base font-bold font-mono text-white hover:text-sky-400 flex items-center gap-1.5"
                             >
                               <span>{repoScanResult.repo.owner}/{repoScanResult.repo.repo}</span>
                               <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
@@ -589,7 +589,7 @@ ${f.fixed_code}
                             <span
                               className={`text-[10.5px] font-mono font-bold px-2 py-0.5 rounded border ${
                                 repoScanResult.status === "PASSED"
-                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                  ? "bg-sky-500/15 text-sky-400 border-sky-500/30"
                                   : "bg-red-500/15 text-red-400 border-red-500/30"
                               }`}
                             >
@@ -601,7 +601,7 @@ ${f.fixed_code}
                           </div>
                           <p className="text-xs text-zinc-400 font-mono">
                             Scanned {repoScanResult.repo.files_scanned} source files (of {repoScanResult.repo.total_archive_files} archive files) in{" "}
-                            <span className="text-emerald-400 font-semibold">{repoScanResult.latency_ms} ms</span>{" "}
+                            <span className="text-sky-400 font-semibold">{repoScanResult.latency_ms} ms</span>{" "}
                             (AST engine: {repoScanResult.scan_ms} ms)
                           </p>
                         </div>
@@ -648,8 +648,8 @@ ${f.fixed_code}
 
                       {/* Repo Findings List */}
                       {repoScanResult.findings.length === 0 ? (
-                        <div className="p-8 rounded-xl bg-emerald-500/[0.04] border border-emerald-500/20 text-center space-y-2">
-                          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+                        <div className="p-8 rounded-xl bg-sky-500/[0.04] border border-sky-500/20 text-center space-y-2">
+                          <CheckCircle2 className="w-8 h-8 text-sky-400 mx-auto" />
                           <h4 className="text-sm font-semibold text-white">
                             Zero Vulnerabilities Detected Across {repoScanResult.repo.files_scanned} Files
                           </h4>
@@ -681,7 +681,7 @@ ${f.fixed_code}
                                     href={f.github_url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-[11px] font-mono text-zinc-300 hover:text-emerald-400 flex items-center gap-1 bg-white/[0.04] px-2 py-1 rounded border border-white/[0.08]"
+                                    className="text-[11px] font-mono text-zinc-300 hover:text-sky-400 flex items-center gap-1 bg-white/[0.04] px-2 py-1 rounded border border-white/[0.08]"
                                   >
                                     <span>{f.file_path}:L{f.line_number}</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -690,7 +690,7 @@ ${f.fixed_code}
                                     <button
                                       type="button"
                                       onClick={() => handleInspectRepoFile(f.file_path)}
-                                      className="text-[11px] font-semibold px-2.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 transition-colors"
+                                      className="text-[11px] font-semibold px-2.5 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/30 flex items-center gap-1 transition-colors"
                                     >
                                       <FileCode2 className="w-3 h-3" />
                                       <span>Open in Editor</span>
@@ -725,12 +725,12 @@ ${f.fixed_code}
                   {/* Editor Header Bar */}
                   <div className="h-10 bg-[#0B0F19] border-b border-white/[0.08] px-4 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      <span className="w-2 h-2 rounded-full bg-sky-500"></span>
                       <input
                         type="text"
                         value={filename}
                         onChange={(e) => setFilename(e.target.value)}
-                        className="bg-transparent border-b border-transparent hover:border-white/[0.15] focus:border-emerald-500/60 outline-none font-mono text-xs font-medium text-white px-1 py-0.5 rounded transition-all w-44"
+                        className="bg-transparent border-b border-transparent hover:border-white/[0.15] focus:border-sky-500/60 outline-none font-mono text-xs font-medium text-white px-1 py-0.5 rounded transition-all w-44"
                         title="Click to edit filename"
                       />
                       <span className="text-[10px] text-zinc-500 font-mono">• UTF-8</span>
@@ -760,7 +760,7 @@ ${f.fixed_code}
                         onChange={(e) => {
                           if (e.target.value) handleLoadSample(e.target.value);
                         }}
-                        className="bg-[#06080F] border border-white/[0.08] text-zinc-300 hover:text-white rounded px-2 py-0.5 text-xs font-medium cursor-pointer outline-none focus:border-emerald-500/50 transition-colors"
+                        className="bg-[#06080F] border border-white/[0.08] text-zinc-300 hover:text-white rounded px-2 py-0.5 text-xs font-medium cursor-pointer outline-none focus:border-sky-500/50 transition-colors"
                         defaultValue=""
                       >
                         <option value="" disabled>Live Demos ▾</option>
@@ -778,7 +778,7 @@ ${f.fixed_code}
                         title="Toggle automatic live scan while typing"
                         className={`px-2 py-0.5 rounded text-[11px] font-mono border transition-colors ${
                           liveAutoScan
-                            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                            ? "bg-sky-500/10 text-sky-400 border-sky-500/30"
                             : "bg-white/[0.04] text-zinc-400 border-white/[0.08]"
                         }`}
                       >
@@ -795,7 +795,7 @@ ${f.fixed_code}
                       <button
                         onClick={() => runScan(code, filename)}
                         disabled={isScanning}
-                        className="flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all active:scale-[0.98]"
+                        className="flex items-center gap-1.5 px-3 py-1 rounded bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all active:scale-[0.98]"
                       >
                         <Play className="w-3 h-3 fill-zinc-950" />
                         <span>{isScanning ? "Scanning..." : "Inspect Code"}</span>
@@ -854,7 +854,7 @@ ${f.fixed_code}
                       <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                         Surgical Findings & 1-Click Auto-Fixes ({findings.length})
                       </span>
-                      <span className="text-[11px] font-mono text-emerald-400">
+                      <span className="text-[11px] font-mono text-sky-400">
                         {scanResult?.latency_ms ? `⚡ ${scanResult.latency_ms}ms • Zero False Alarms` : "Zero False Alarms"}
                       </span>
                     </div>
@@ -892,8 +892,8 @@ ${f.fixed_code}
                         </div>
                       </div>
                     ) : findings.length === 0 ? (
-                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-6 text-center card-top-shine">
-                        <div className="w-9 h-9 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto mb-2 border border-emerald-500/20">
+                      <div className="rounded-xl border border-sky-500/20 bg-sky-500/[0.04] p-6 text-center card-top-shine">
+                        <div className="w-9 h-9 rounded-full bg-sky-500/10 text-sky-400 flex items-center justify-center mx-auto mb-2 border border-sky-500/20">
                           <Sparkles className="w-4 h-4" />
                         </div>
                         <h4 className="font-semibold text-xs text-white mb-1">

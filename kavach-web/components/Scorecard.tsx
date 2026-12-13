@@ -19,7 +19,7 @@ export default function Scorecard({
   score = 100,
   grade = "A",
   gradeLabel = "Deterministic AST Verified",
-  color = "#10B981",
+  color = "#38BDF8",
   cvssMax = 0,
   criticalCount = 0,
   warningCount = 0,
@@ -102,7 +102,7 @@ export default function Scorecard({
               ? "bg-red-500/10 border border-red-500/20 text-red-400"
               : warningCount > 0
               ? "bg-amber-500/10 border border-amber-500/20 text-amber-400"
-              : "bg-emerald-500/10 border border-emerald-500/20 text-emerald-400"
+              : "bg-sky-500/10 border border-sky-500/20 text-sky-400"
           }`}
         >
           {!isPassed ? (
@@ -117,7 +117,7 @@ export default function Scorecard({
             </>
           ) : (
             <>
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
               <span>ALL CHECKS PASSED — 100% Zero-Noise AST Verified</span>
             </>
           )}
@@ -138,7 +138,7 @@ export default function Scorecard({
           onClick={() => onDownloadReport("json")}
           className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-medium text-zinc-300 hover:text-white transition-all"
         >
-          <Download className="w-3 h-3 text-emerald-400" />
+          <Download className="w-3 h-3 text-sky-400" />
           <span>JSON Audit</span>
         </button>
 

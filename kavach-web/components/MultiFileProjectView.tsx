@@ -256,8 +256,8 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
     <div className="flex-1 p-5 lg:p-6 overflow-y-auto space-y-5 max-w-6xl mx-auto font-sans">
       {/* Banner */}
       <div className="p-4 rounded-xl bg-[#111114] border border-white/[0.08] flex items-start gap-3 card-top-shine">
-        <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0 mt-0.5">
-          <Package className="w-4 h-4 text-emerald-400" />
+        <div className="w-8 h-8 rounded-lg bg-sky-500/10 border border-sky-500/20 flex items-center justify-center shrink-0 mt-0.5">
+          <Package className="w-4 h-4 text-sky-400" />
         </div>
         <div>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
@@ -272,14 +272,14 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
       {/* Upload & Demo Trigger Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* ZIP Dropzone (2 cols) */}
-        <div className="md:col-span-2 p-5 rounded-xl bg-[#09090B] border border-dashed border-white/[0.12] hover:border-emerald-500/40 transition-colors flex flex-col items-center justify-center text-center cursor-pointer relative group">
+        <div className="md:col-span-2 p-5 rounded-xl bg-[#09090B] border border-dashed border-white/[0.12] hover:border-sky-500/40 transition-colors flex flex-col items-center justify-center text-center cursor-pointer relative group">
           <input
             type="file"
             accept=".zip"
             onChange={handleFileUpload}
             className="absolute inset-0 opacity-0 cursor-pointer"
           />
-          <div className="w-9 h-9 rounded-full bg-white/[0.04] border border-white/[0.08] text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+          <div className="w-9 h-9 rounded-full bg-white/[0.04] border border-white/[0.08] text-sky-400 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
             <Upload className="w-4 h-4" />
           </div>
           <span className="text-xs font-medium text-white mb-1">
@@ -304,7 +304,7 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
           <button
             onClick={handleRunDemo}
             disabled={isAnalyzing}
-            className="w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
+            className="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
           >
             <Play className="w-3.5 h-3.5 fill-zinc-950" />
             <span>{isAnalyzing ? "Tracing Taint Graphs..." : "Run Multi-File Demo"}</span>
@@ -332,7 +332,7 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
             <div className="p-3.5 rounded-xl bg-[#111114] border border-white/[0.08] card-top-shine">
               <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block mb-1">Reachable CVEs</span>
               <span className="text-xl font-bold font-mono tabular-nums text-red-400 block">1</span>
-              <span className="text-[11px] text-emerald-400 font-medium">1 dormant filtered</span>
+              <span className="text-[11px] text-sky-400 font-medium">1 dormant filtered</span>
             </div>
 
             <div className="p-3.5 rounded-xl bg-[#111114] border border-white/[0.08] card-top-shine">
@@ -420,7 +420,7 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
                         REACHABLE (Critical)
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold text-[10.5px] font-mono whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 font-semibold text-[10.5px] font-mono whitespace-nowrap">
                         ✓ DORMANT (Filtered)
                       </span>
                     )}
@@ -434,7 +434,7 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
           <div className="flex justify-end pt-2">
             <button
               onClick={handleExportAudit}
-              className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 active:scale-[0.98]"
+              className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 active:scale-[0.98]"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download Pre-Audit Report (.md)</span>

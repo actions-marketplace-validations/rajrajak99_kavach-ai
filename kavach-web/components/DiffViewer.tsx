@@ -44,8 +44,8 @@ export default function DiffViewer({
             BEFORE (Line {lineNumber})
           </span>
           <ArrowRight className="w-3 h-3 text-zinc-600" />
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] font-mono font-medium bg-sky-500/10 text-sky-400 border border-sky-500/20">
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
             AFTER (Auto-Healed)
           </span>
         </div>
@@ -72,9 +72,9 @@ export default function DiffViewer({
         {fixLines.map((line, idx) => (
           <div
             key={`fix-${idx}`}
-            className="flex items-start bg-emerald-500/[0.07] text-emerald-300 border-l-2 border-emerald-500 px-3 py-1 hover:bg-emerald-500/[0.12] transition-colors"
+            className="flex items-start bg-sky-500/[0.07] text-sky-300 border-l-2 border-sky-500 px-3 py-1 hover:bg-sky-500/[0.12] transition-colors"
           >
-            <span className="text-emerald-500/70 select-none w-5 text-right mr-3 font-semibold">+</span>
+            <span className="text-sky-500/70 select-none w-5 text-right mr-3 font-semibold">+</span>
             <span className="flex-1 whitespace-pre font-medium">{line}</span>
           </div>
         ))}
@@ -83,7 +83,7 @@ export default function DiffViewer({
       {/* 1-Click Action Footer */}
       <div className="px-3.5 py-2.5 bg-[#111114] border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-2.5">
         <div className="text-[11px] text-zinc-400 flex items-center gap-1.5">
-          <Zap className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <Zap className="w-3.5 h-3.5 text-sky-400 shrink-0" />
           <span>Deterministic AST rewrite guarantees zero regression.</span>
         </div>
 
@@ -92,13 +92,13 @@ export default function DiffViewer({
           disabled={isApplied}
           className={`w-full sm:w-auto px-3.5 py-1.5 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
             isApplied
-              ? "bg-white/[0.06] text-emerald-400 border border-emerald-500/30 cursor-default"
-              : "bg-emerald-500 hover:bg-emerald-400 text-zinc-950 shadow-sm"
+              ? "bg-white/[0.06] text-sky-400 border border-sky-500/30 cursor-default"
+              : "bg-sky-500 hover:bg-sky-400 text-zinc-950 shadow-sm"
           }`}
         >
           {isApplied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
+              <Check className="w-3.5 h-3.5 text-sky-400" />
               <span>Patch Applied to Editor</span>
             </>
           ) : (

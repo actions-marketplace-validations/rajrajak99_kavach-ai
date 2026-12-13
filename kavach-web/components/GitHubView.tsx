@@ -71,7 +71,7 @@ code --install-extension kavach-ai-1.0.0.vsix`;
       <div className="rounded-xl bg-[#111114] border border-white/[0.08] overflow-hidden card-top-shine">
         <div className="p-3.5 bg-white/[0.02] border-b border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <GitPullRequest className="w-4 h-4 text-emerald-400" />
+            <GitPullRequest className="w-4 h-4 text-sky-400" />
             <h3 className="text-xs font-semibold uppercase tracking-wider text-white font-mono">
               .github/workflows/kavach.yml
             </h3>
@@ -82,8 +82,8 @@ code --install-extension kavach-ai-1.0.0.vsix`;
           >
             {copiedAction ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-emerald-400 font-medium">Copied</span>
+                <Check className="w-3.5 h-3.5 text-sky-400" />
+                <span className="text-sky-400 font-medium">Copied</span>
               </>
             ) : (
               <>
@@ -105,10 +105,10 @@ code --install-extension kavach-ai-1.0.0.vsix`;
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-white flex items-center gap-2">
-                <Code2 className="w-4 h-4 text-emerald-400" />
+                <Code2 className="w-4 h-4 text-sky-400" />
                 <span>VS Code Extension (v1.0.0)</span>
               </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 font-medium">
                 Lightbulb Quick-Fix
               </span>
             </div>
@@ -123,7 +123,7 @@ code --install-extension kavach-ai-1.0.0.vsix`;
             onClick={() => handleCopy(vscodeSnippet, setCopiedVSCode)}
             className="w-full py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.08] text-xs font-medium flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
           >
-            {copiedVSCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-zinc-400" />}
+            {copiedVSCode ? <Check className="w-3.5 h-3.5 text-sky-400" /> : <Copy className="w-3.5 h-3.5 text-zinc-400" />}
             <span>{copiedVSCode ? "Copied Command" : "Copy Install Command"}</span>
           </button>
         </div>
@@ -151,7 +151,7 @@ code --install-extension kavach-ai-1.0.0.vsix`;
             onClick={() => handleCopy(cliSnippet, setCopiedCLI)}
             className="w-full py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.08] text-xs font-medium flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
           >
-            {copiedCLI ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-zinc-400" />}
+            {copiedCLI ? <Check className="w-3.5 h-3.5 text-sky-400" /> : <Copy className="w-3.5 h-3.5 text-zinc-400" />}
             <span>{copiedCLI ? "Copied CLI Guide" : "Copy CLI Commands"}</span>
           </button>
         </div>
@@ -174,7 +174,7 @@ code --install-extension kavach-ai-1.0.0.vsix`;
           <p className="text-zinc-400 leading-relaxed text-[11.5px]">
             Taint propagation found in line 14: User supplied parameter <code className="text-zinc-200">merchant_id</code> reaches raw SQL query without parameterization.
           </p>
-          <div className="text-[11px] text-emerald-400 font-mono bg-emerald-500/10 p-2 rounded border border-emerald-500/20">
+          <div className="text-[11px] text-sky-400 font-mono bg-sky-500/10 p-2 rounded border border-sky-500/20">
             1-Click Surgical Patch Ready: Parameterized query replacement prepared.
           </div>
         </div>

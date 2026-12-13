@@ -93,7 +93,7 @@ export default function BenchmarkView() {
         <button
           onClick={runLiveBench}
           disabled={isRunningTest}
-          className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 shrink-0 active:scale-[0.98]"
+          className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 shrink-0 active:scale-[0.98]"
         >
           <Play className="w-3.5 h-3.5 fill-zinc-950" />
           <span>{isRunningTest ? "Running AST Engine..." : "Execute Real-Time Benchmark"}</span>
@@ -104,10 +104,10 @@ export default function BenchmarkView() {
       <div className="p-5 rounded-xl bg-[#111114] border border-white/[0.08] space-y-3 card-top-shine">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-            <Timer className="w-4 h-4 text-emerald-400" />
+            <Timer className="w-4 h-4 text-sky-400" />
             <span>Pre-Merge CI/CD Blocking Latency Comparison (Lower is Faster)</span>
           </span>
-          <span className="text-xs font-mono font-bold text-emerald-400 tabular-nums">
+          <span className="text-xs font-mono font-bold text-sky-400 tabular-nums">
             {benchTime ? `Kavach AST: ${benchTime} ms` : "Benchmarking..."}
           </span>
         </div>
@@ -117,10 +117,10 @@ export default function BenchmarkView() {
           <div>
             <div className="flex justify-between text-[11px] mb-1">
               <span className="font-medium text-white">Kavach AI (Deterministic AST)</span>
-              <span className="font-mono text-emerald-400 font-semibold tabular-nums">{benchTime || 14.6} ms (99.8% Faster)</span>
+              <span className="font-mono text-sky-400 font-semibold tabular-nums">{benchTime || 14.6} ms (99.8% Faster)</span>
             </div>
             <div className="h-1.5 w-full bg-white/[0.04] rounded-full overflow-hidden">
-              <div className="h-full bg-emerald-500 rounded-full w-[2%] shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
+              <div className="h-full bg-sky-500 rounded-full w-[2%] shadow-[0_0_8px_rgba(56,189,248,0.5)]"></div>
             </div>
           </div>
 
@@ -157,18 +157,18 @@ export default function BenchmarkView() {
       </div>
 
       {/* Out-of-Sample Holdout (BenchProctor 2026.12.01, scorer 2.0) */}
-      <div className="p-5 rounded-xl bg-[#111114] border border-emerald-500/20 space-y-4 card-top-shine">
+      <div className="p-5 rounded-xl bg-[#111114] border border-sky-500/20 space-y-4 card-top-shine">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-sky-400" />
               <span>Uncalibrated Out-of-Sample Holdout — BenchProctor v2026.12.01 (scorer 2.0)</span>
             </span>
             <p className="text-[11px] text-zinc-400 mt-1">
               0 rule modifications after 2026.11.22 · Evaluated per API-generation folder against clean ground-truth answer keys.
             </p>
           </div>
-          <span className="text-[11px] font-mono px-2.5 py-1 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+          <span className="text-[11px] font-mono px-2.5 py-1 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 shrink-0">
             1.000 CWE Naming Precision
           </span>
         </div>
@@ -177,20 +177,20 @@ export default function BenchmarkView() {
           <div className="p-4 rounded-lg bg-white/[0.02] border border-white/[0.06] space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-white">Python Holdout (7 Folders · 2,160 Cases)</span>
-              <span className="font-mono font-bold text-emerald-400">0.83% Flat FPR</span>
+              <span className="font-mono font-bold text-sky-400">0.83% Flat FPR</span>
             </div>
             <p className="text-[11px] text-zinc-400 leading-relaxed">
-              9 FP / 1,080 safe cases across <code className="text-zinc-300">django</code>, <code className="text-zinc-300">django-legacy</code>, <code className="text-zinc-300">django-lts</code>, <code className="text-zinc-300">fastapi</code>, <code className="text-zinc-300">fastapi-legacy</code>, <code className="text-zinc-300">flask</code>, and <code className="text-zinc-300">flask-legacy</code> (<strong className="text-emerald-400">0.6% FPR</strong> on <code className="text-zinc-300">fastapi</code> &amp; <code className="text-zinc-300">flask</code>). <strong className="text-zinc-200">1.000</strong> CWE Naming Precision (144/144) and ~80% TPR on targeted <code className="text-zinc-300">CWE-78</code>, <code className="text-zinc-300">CWE-89</code>, and <code className="text-zinc-300">CWE-502</code>.
+              9 FP / 1,080 safe cases across <code className="text-zinc-300">django</code>, <code className="text-zinc-300">django-legacy</code>, <code className="text-zinc-300">django-lts</code>, <code className="text-zinc-300">fastapi</code>, <code className="text-zinc-300">fastapi-legacy</code>, <code className="text-zinc-300">flask</code>, and <code className="text-zinc-300">flask-legacy</code> (<strong className="text-sky-400">0.6% FPR</strong> on <code className="text-zinc-300">fastapi</code> &amp; <code className="text-zinc-300">flask</code>). <strong className="text-zinc-200">1.000</strong> CWE Naming Precision (144/144) and ~80% TPR on targeted <code className="text-zinc-300">CWE-78</code>, <code className="text-zinc-300">CWE-89</code>, and <code className="text-zinc-300">CWE-502</code>.
             </p>
           </div>
 
           <div className="p-4 rounded-lg bg-white/[0.02] border border-white/[0.06] space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-white">Overall 19-Folder Holdout (6,240 Cases)</span>
-              <span className="font-mono font-bold text-emerald-400">1.89% Flat FPR</span>
+              <span className="font-mono font-bold text-sky-400">1.89% Flat FPR</span>
             </div>
             <p className="text-[11px] text-zinc-400 leading-relaxed">
-              Evaluated across Python, JavaScript, TypeScript, and Go API-generation folders with <strong className="text-zinc-200">1.000</strong> CWE Naming Precision (212/212 detections). Upgraded in <strong className="text-emerald-400">v1.6.0</strong> with TypeScript type-annotation stripping and shared JS/TS sanitizer flow analysis.
+              Evaluated across Python, JavaScript, TypeScript, and Go API-generation folders with <strong className="text-zinc-200">1.000</strong> CWE Naming Precision (212/212 detections). Upgraded in <strong className="text-sky-400">v1.6.0</strong> with TypeScript type-annotation stripping and shared JS/TS sanitizer flow analysis.
             </p>
           </div>
         </div>
@@ -203,7 +203,7 @@ export default function BenchmarkView() {
             <thead>
               <tr className="border-b border-white/[0.08] text-zinc-500 uppercase tracking-wider text-[10.5px] font-mono bg-white/[0.01]">
                 <th className="py-3 px-4 font-medium">Evaluation Criteria</th>
-                <th className="py-3 px-4 bg-emerald-500/[0.06] text-emerald-400 border-x border-emerald-500/20 font-semibold">
+                <th className="py-3 px-4 bg-sky-500/[0.06] text-sky-400 border-x border-sky-500/20 font-semibold">
                   Kavach AI (Next-Gen)
                 </th>
                 <th className="py-3 px-4 font-medium">Semgrep Team</th>
@@ -215,7 +215,7 @@ export default function BenchmarkView() {
               {benchmarks.map((row, idx) => (
                 <tr key={idx} className="hover:bg-white/[0.02] transition-colors">
                   <td className="py-3 px-4 font-medium text-white">{row.metric}</td>
-                  <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-medium font-mono text-[11.5px]">
+                  <td className="py-3 px-4 bg-sky-500/[0.03] text-sky-400 border-x border-sky-500/20 font-medium font-mono text-[11.5px]">
                     {row.kavach}
                   </td>
                   <td className="py-3 px-4 text-zinc-400 text-[11.5px]">{row.semgrep}</td>

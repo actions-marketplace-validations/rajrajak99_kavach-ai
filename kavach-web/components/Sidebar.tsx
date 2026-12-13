@@ -134,7 +134,7 @@ export default function Sidebar({ activeView, onSelectView, licenseTier = "FREE"
   ];
 
   return (
-    <aside className="w-[240px] border-r border-slate-800/80 bg-[#0B0F19] flex flex-col justify-between shrink-0 h-screen select-none overflow-y-auto">
+    <aside className="w-[240px] border-r border-slate-800/80 bg-[#080C16] flex flex-col justify-between shrink-0 h-screen select-none overflow-y-auto">
       <div>
         {/* Brand Header */}
         <div className="h-[54px] px-4 border-b border-slate-800/80 flex items-center justify-between">
@@ -180,7 +180,7 @@ export default function Sidebar({ activeView, onSelectView, licenseTier = "FREE"
                   {item.badge && (
                     <span className={`text-[9.5px] px-1.5 py-0.5 rounded font-mono ${
                       isActive 
-                        ? "bg-emerald-500/15 text-sky-400 border border-emerald-500/20" 
+                        ? "bg-sky-500/15 text-sky-400 border border-sky-500/20" 
                         : "bg-white/[0.04] text-zinc-500 border border-white/[0.04]"
                     }`}>
                       {item.badge}
@@ -200,13 +200,13 @@ export default function Sidebar({ activeView, onSelectView, licenseTier = "FREE"
                 <Lock className="w-3.5 h-3.5 text-sky-400" />
                 <span>License Key</span>
               </div>
-              <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-sky-400 border border-emerald-500/20 font-semibold">
+              <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 font-semibold">
                 {tier}
               </span>
             </div>
 
             {/* Widget Tabs */}
-            <div className="flex items-center gap-1 p-0.5 rounded bg-[#0B0F19] border border-white/[0.06] mb-2.5 text-[11px]">
+            <div className="flex items-center gap-1 p-0.5 rounded bg-[#080C16] border border-white/[0.06] mb-2.5 text-[11px]">
               <button
                 onClick={() => setAuthTab("pilot")}
                 className={`flex-1 py-1 rounded text-center text-[10.5px] font-medium transition-colors ${
@@ -245,12 +245,12 @@ export default function Sidebar({ activeView, onSelectView, licenseTier = "FREE"
                   value={pilotEmail}
                   onChange={(e) => setPilotEmail(e.target.value)}
                   placeholder="engineer@company.com"
-                  className="w-full bg-[#0B0F19] border border-white/[0.08] rounded px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none focus:border-emerald-500/50 transition-colors"
+                  className="w-full bg-[#080C16] border border-white/[0.08] rounded px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none focus:border-sky-500/50 transition-colors"
                 />
                 <button
                   type="submit"
                   disabled={isVerifying}
-                  className="w-full py-1.5 rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all active:scale-[0.98]"
+                  className="w-full py-1.5 rounded bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all active:scale-[0.98]"
                 >
                   {isVerifying ? "Verifying..." : pilotSuccess ? "✓ 30-Day VIP Activated" : "Claim VIP Pilot"}
                 </button>
@@ -266,7 +266,7 @@ export default function Sidebar({ activeView, onSelectView, licenseTier = "FREE"
                   value={keyInput}
                   onChange={(e) => setKeyInput(e.target.value)}
                   placeholder="KAVACH-PRO-..."
-                  className="w-full bg-[#0B0F19] border border-white/[0.08] rounded px-2.5 py-1 text-xs text-white font-mono placeholder-zinc-500 outline-none focus:border-emerald-500/50 transition-colors"
+                  className="w-full bg-[#080C16] border border-white/[0.08] rounded px-2.5 py-1 text-xs text-white font-mono placeholder-zinc-500 outline-none focus:border-sky-500/50 transition-colors"
                 />
                 {keyError && (
                   <p className="text-[10px] text-red-400 font-medium">{keyError}</p>
@@ -274,7 +274,7 @@ export default function Sidebar({ activeView, onSelectView, licenseTier = "FREE"
                 <button
                   type="submit"
                   disabled={isVerifying}
-                  className="w-full py-1.5 rounded bg-white/[0.06] hover:bg-white/[0.1] text-sky-400 border border-emerald-500/20 font-semibold text-xs transition-colors"
+                  className="w-full py-1.5 rounded bg-white/[0.06] hover:bg-white/[0.1] text-sky-400 border border-sky-500/20 font-semibold text-xs transition-colors"
                 >
                   {isVerifying ? "Checking..." : keySuccess ? "✓ License Active" : "Activate License"}
                 </button>
@@ -303,11 +303,11 @@ export default function Sidebar({ activeView, onSelectView, licenseTier = "FREE"
       {/* Telemetry Footer */}
       <div className="p-3 border-t border-white/[0.08] bg-[#09090B]/60 font-mono text-[11px] text-zinc-500 space-y-1.5">
         <div className="flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shadow-[0_0_6px_rgba(56,189,248,0.6)]"></span>
           <span className="text-zinc-300 font-medium">100% Offline Engine</span>
         </div>
         <p className="text-[10px] text-zinc-500">Zero Code Retention • Air-Gapped</p>
-        <div className="p-1.5 rounded bg-[#0B0F19] border border-white/[0.08] text-zinc-400 flex items-center justify-between text-[10.5px]">
+        <div className="p-1.5 rounded bg-[#080C16] border border-white/[0.08] text-zinc-400 flex items-center justify-between text-[10.5px]">
           <code>kavach --login &lt;KEY&gt;</code>
           <button 
             type="button" 
