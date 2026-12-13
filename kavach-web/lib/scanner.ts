@@ -481,6 +481,17 @@ interface SinkSig {
   ultimateFunc: string;
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function extractIdentParams(paramList: string): string[] {
+  return paramList
+    .split(",")
+    .map((p) => p.trim().replace(/^\*+/, "").split(":")[0].split("=")[0].trim())
+    .filter((p) => /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(p) && p !== "self" && p !== "cls");
+}
+
 export function traceCrossFileTaint(files: { path: string; content: string }[]): CrossFileFinding[] {
   const sigs: Record<string, SinkSig> = {};
   const defRe = /^\s*(?:(?:async\s+)?def|export\s+(?:default\s+)?(?:async\s+)?function|(?:async\s+)?function)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(([^)]*)\)/;
@@ -498,16 +509,13 @@ export function traceCrossFileTaint(files: { path: string; content: string }[]):
       const m = defRe.exec(lines[li]);
       if (!m) continue;
       const funcName = m[1];
-      const rawParams = m[2]
-        .split(",")
-        .map((p) => p.trim().split(":")[0].split("=")[0].trim())
-        .filter((p) => p && p !== "self" && p !== "cls");
+      const rawParams = extractIdentParams(m[2]);
       if (rawParams.length === 0) continue;
 
       const body = lines.slice(li, Math.min(lines.length, li + 35));
       for (let pi = 0; pi < rawParams.length; pi++) {
         const param = rawParams[pi];
-        const paramRe = new RegExp(`\\b${param}\\b`);
+        const paramRe = new RegExp(`\\b${escapeRegExp(param)}\\b`);
         let found: { line: number; type: string; cwe: string; snippet: string } | null = null;
         for (let bi = 1; bi < body.length; bi++) {
           const bl = body[bi];
@@ -565,18 +573,15 @@ export function traceCrossFileTaint(files: { path: string; content: string }[]):
           if (!m) continue;
           const funcName = m[1];
           if (sigs[funcName]) continue;
-          const rawParams = m[2]
-            .split(",")
-            .map((p) => p.trim().split(":")[0].split("=")[0].trim())
-            .filter((p) => p && p !== "self" && p !== "cls");
+          const rawParams = extractIdentParams(m[2]);
           if (rawParams.length === 0) continue;
           const body = lines.slice(li + 1, Math.min(lines.length, li + 35)).join("\n");
           const curKeys = Object.keys(sigs);
           for (let ki = 0; ki < curKeys.length; ki++) {
             const target = sigs[curKeys[ki]];
             if (target.filePath === f.path) continue;
-            const callMatch = body.match(new RegExp(`\\b${target.funcName}\\s*\\(([^)]+)\\)`));
-            if (callMatch && rawParams.some((p) => new RegExp(`\\b${p}\\b`).test(callMatch[1]))) {
+            const callMatch = body.match(new RegExp(`\\b${escapeRegExp(target.funcName)}\\s*\\(([^)]+)\\)`));
+            if (callMatch && rawParams.some((p) => new RegExp(`\\b${escapeRegExp(p)}\\b`).test(callMatch[1]))) {
               sigs[funcName] = {
                 funcName,
                 filePath: f.path,
@@ -622,7 +627,7 @@ export function traceCrossFileTaint(files: { path: string; content: string }[]):
       for (let si = 0; si < allSigs.length; si++) {
         const s = sigs[allSigs[si]];
         if (s.filePath === f.path || s.ultimateFile === f.path || !imported.has(s.funcName)) continue;
-        const cm = line.match(new RegExp(`\\b${s.funcName}\\s*\\(([^)]+)\\)`));
+        const cm = line.match(new RegExp(`\\b${escapeRegExp(s.funcName)}\\s*\\(([^)]+)\\)`));
         if (cm) {
           const arg = cm[1].trim();
           if (!/^(?:["'][^"']*["']|\d+|True|False|None|true|false|null)$/.test(arg)) {
