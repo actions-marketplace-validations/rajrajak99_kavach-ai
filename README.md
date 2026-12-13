@@ -9,7 +9,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/rajrajak99/kavach-ai?style=social)](https://github.com/rajrajak99/kavach-ai/stargazers)
 [![Release](https://img.shields.io/github/v/release/rajrajak99/kavach-ai?color=purple)](https://github.com/rajrajak99/kavach-ai/releases)
 [![CI Status](https://github.com/rajrajak99/kavach-ai/actions/workflows/kavach.yml/badge.svg)](https://github.com/rajrajak99/kavach-ai/actions)
-[![Tests: 156/156 Passing](https://img.shields.io/badge/Tests-156%2F156%20Passing-brightgreen.svg)](tests/)
+[![Tests: 150/150 Passing](https://img.shields.io/badge/Tests-150%2F150%20Passing-brightgreen.svg)](tests/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://python.org)
 [![Web Console](https://img.shields.io/badge/Web%20Console-Live%20(Next.js)-brightgreen.svg)](https://kavach-security.vercel.app)
@@ -281,7 +281,7 @@ kavach-ai/
 │   └── vulnerable_samples.py
 ├── scripts/
 │   └── benchmark_local.py          # Reproducible local AST & CLI benchmark
-├── tests/                          # Pytest test suite (156 tests)
+├── tests/                          # Pytest test suite (150 tests)
 ├── pyproject.toml
 ├── setup.py
 └── LICENSE                         # Apache License 2.0

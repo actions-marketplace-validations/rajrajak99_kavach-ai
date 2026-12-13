@@ -730,6 +730,9 @@ class SurgicalAnalyzer:
                             if a0_name and a0_name in sanitized:
                                 for tid in target_ids:
                                     sanitized.add(tid)
+                        elif fn in ("safe_next_url", "url_for", "reverse", "secure_filename", "basename", "escape", "quote"):
+                            for tid in target_ids:
+                                sanitized.add(tid)
                         elif fn == "render":
                             kw_vals = [kw.value for kw in node.value.keywords]
                             if kw_vals and all(
@@ -796,6 +799,22 @@ class SurgicalAnalyzer:
             re.search(r"\b(?:ipaddress|is_link_local|is_private|allowed_hosts|allowlist|whitelist|validate_url|urlparse)\b", full_code)
         )
         imports_yaml = bool(re.search(r"^\s*(?:import\s+yaml|from\s+yaml\s+import)", full_code, re.MULTILINE))
+        safe_yaml_loaders: Set[str] = {"SafeLoader", "CSafeLoader", "BaseLoader", "CBaseLoader"}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom) and n.module and "yaml" in n.module:
+                for alias in n.names:
+                    if any(k in alias.name for k in ("Safe", "Base")):
+                        safe_yaml_loaders.add(alias.asname or alias.name)
+            elif isinstance(n, ast.Assign):
+                rhs_name = (
+                    n.value.attr
+                    if isinstance(n.value, ast.Attribute)
+                    else (n.value.id if isinstance(n.value, ast.Name) else "")
+                )
+                if rhs_name in safe_yaml_loaders or "Safe" in rhs_name or "Base" in rhs_name:
+                    for t in n.targets:
+                        if isinstance(t, ast.Name):
+                            safe_yaml_loaders.add(t.id)
 
         # Track parent function args so SSRF knows when a URL arg comes directly from user params
         func_param_names: Set[str] = set()
@@ -1103,7 +1122,7 @@ class SurgicalAnalyzer:
                                 val_str = kw.value.attr
                             elif isinstance(kw.value, ast.Name):
                                 val_str = kw.value.id
-                            if "Safe" in val_str or "Base" in val_str:
+                            if val_str in safe_yaml_loaders or "Safe" in val_str or "Base" in val_str:
                                 has_safe_loader = True
                     if len(node.args) >= 2:
                         val_str = ""
@@ -1112,7 +1131,7 @@ class SurgicalAnalyzer:
                             val_str = arg1.attr
                         elif isinstance(arg1, ast.Name):
                             val_str = arg1.id
-                        if "Safe" in val_str or "Base" in val_str:
+                        if val_str in safe_yaml_loaders or "Safe" in val_str or "Base" in val_str:
                             has_safe_loader = True
 
                     if not has_safe_loader:
@@ -1857,6 +1876,7 @@ class SurgicalAnalyzer:
         safely_closed_handles: Set[str] = set()
         ast_flagged_lines: Set[int] = set()
         sanitized_lines: Set[int] = set()
+        path_like_vars: Set[str] = set()
 
         def _load_full_text() -> str:
             if not getattr(file_diff, 'is_raw_snippet', False) and fname and Path(fname).is_file():
@@ -1886,6 +1906,26 @@ class SurgicalAnalyzer:
             findings.extend(ast_findings)
             for af in ast_findings:
                 ast_flagged_lines.add(af.line_number)
+            try:
+                _ptree = ast.parse(full_code)
+                for _pn in ast.walk(_ptree):
+                    if isinstance(_pn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        for _a in _pn.args.args + _pn.args.kwonlyargs:
+                            if _a.annotation and "Path" in _unparse(_a.annotation):
+                                path_like_vars.add(_a.arg.lower())
+                    elif isinstance(_pn, ast.Assign):
+                        rhs_s = _unparse(_pn.value)
+                        if any(k in rhs_s for k in ("Path(", ".parent", ".resolve(", ".cwd(", ".home(", "pathlib", "os.path.")) or (
+                            isinstance(_pn.value, ast.BinOp) and isinstance(_pn.value.op, ast.Div)
+                            and any(isinstance(sub, ast.Constant) and isinstance(sub.value, str) for sub in ast.walk(_pn.value))
+                        ):
+                            for _t in _pn.targets:
+                                if isinstance(_t, ast.Name):
+                                    path_like_vars.add(_t.id.lower())
+                    elif isinstance(_pn, ast.AnnAssign) and isinstance(_pn.target, ast.Name) and _pn.annotation and "Path" in _unparse(_pn.annotation):
+                        path_like_vars.add(_pn.target.id.lower())
+            except Exception:
+                pass
 
         elif lang == "go":
             from .polyglot.go_scanner import GoScanner
@@ -2280,7 +2320,10 @@ class SurgicalAnalyzer:
                     path_terms = (
                         'path', 'dir', 'directory', 'folder', 'file', 'filename', 'filepath',
                         'url', 'route', 'stem', 'suffix', 'root', 'parent', 'base',
-                        'workspace', 'tmp', 'box', 'inflight', 'dead', 'young', 'sub'
+                        'workspace', 'tmp', 'box', 'inflight', 'dead', 'young', 'sub',
+                        'upload', 'static', 'asset', 'template', 'media', 'fixture',
+                        'worktree', 'migration', 'repo', 'dest', 'target', 'artifact',
+                        'output', 'cache', 'storage', 'vault',
                     )
                     if any(k in line_str for k in (
                         "Path(", ".parent", ".resolve", "Path.", "pathlib",
@@ -2290,6 +2333,21 @@ class SurgicalAnalyzer:
                         continue
 
                     if re.search(r'if\s+.*?!=\s*0', line_str):
+                        continue
+
+                    # Skip path-like assignment targets such as `path = uploads / key`
+                    lhs_names: Set[str] = set()
+                    for stmt in parsed_line.body:
+                        if isinstance(stmt, ast.Assign):
+                            for tgt in stmt.targets:
+                                if isinstance(tgt, ast.Name):
+                                    lhs_names.add(tgt.id.lower())
+                        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                            lhs_names.add(stmt.target.id.lower())
+                    if any(
+                        lhs in path_like_vars or any(t in lhs for t in path_terms)
+                        for lhs in lhs_names
+                    ):
                         continue
 
                     # Inspect actual AST division denominators (ignores comments and string literals)
@@ -2315,15 +2373,24 @@ class SurgicalAnalyzer:
                         if not cand_denom:
                             continue
 
-                        # Extract numerator identifier to filter pathlib Path / var
+                        # Extract numerator identifier (walk leftmost side of chained /) to filter pathlib Path / var
+                        left_leaf = div_node.left
+                        while isinstance(left_leaf, ast.BinOp) and isinstance(left_leaf.op, ast.Div):
+                            left_leaf = left_leaf.left
                         num_var = ""
-                        if isinstance(div_node.left, ast.Name):
-                            num_var = div_node.left.id.lower()
-                        elif isinstance(div_node.left, ast.Attribute):
-                            num_var = div_node.left.attr.lower()
+                        if isinstance(left_leaf, ast.Name):
+                            num_var = left_leaf.id.lower()
+                        elif isinstance(left_leaf, ast.Attribute):
+                            num_var = left_leaf.attr.lower()
 
                         denom_lower = cand_denom.lower()
-                        if any(t in denom_lower for t in path_terms) or any(t in num_var for t in path_terms) or num_var in ('path', 'p', 'root', 'src', 'dst'):
+                        if (
+                            num_var in path_like_vars
+                            or denom_lower in path_like_vars
+                            or any(t in denom_lower for t in path_terms)
+                            or any(t in num_var for t in path_terms)
+                            or num_var in ('path', 'p', 'root', 'src', 'dst')
+                        ):
                             continue
 
                         if cand_denom not in ['2', '10', '100', '1000', 'len', 'total_count', 'length', 'size', 'count']:
