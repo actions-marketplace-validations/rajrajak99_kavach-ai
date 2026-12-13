@@ -285,3 +285,41 @@ def test_find_user_parameterized():
     healed = target.read_text(encoding="utf-8")
     assert "import os" in healed
     assert 'cur.execute("SELECT id FROM users WHERE email = ?", (email,))' in healed
+
+
+def test_zero_noise_guards_for_ldap_path_traversal_and_urlopen_ssrf():
+    # Safe patterns must yield 0 findings (re.search, rglob/config files, cloud Request URLs)
+    safe_code = '''import re
+import urllib.request
+from pathlib import Path
+
+def safe_internal_helpers(root_dir: str, query_suffix: str):
+    pat = r"prefix_[a-z]+"
+    matched = re.search(pat, f"prefix_{query_suffix}")
+    for py_file in Path(root_dir).rglob("*.py"):
+        _ = py_file.read_text(encoding="utf-8")
+    cloud_url, cloud_key = _get_cloud_config()
+    endpoint = f"{cloud_url.rstrip('/')}/rest/v1/items?q={query_suffix}"
+    req = urllib.request.Request(endpoint, headers={"apikey": cloud_key})
+    with urllib.request.urlopen(req, timeout=3.0) as resp:
+        return matched, resp.status
+'''
+    safe_diff = DiffParser().parse_raw_snippet("core/safe_utils.py", safe_code)
+    assert SurgicalAnalyzer().analyze_file_diff(safe_diff) == []
+
+    # Real vulnerabilities in LDAP, Flask file response / dynamic open, and unguarded urlopen MUST fire
+    vuln_code = '''import ldap
+import urllib.request
+from flask import send_file
+
+def dangerous_endpoints(user_dn_part: str, rel_file: str, remote_url: str):
+    conn = ldap.initialize("ldap://localhost")
+    conn.search("dc=example,dc=com", f"(uid={user_dn_part})")
+    with open(f"/var/uploads/{rel_file}", "r") as fh:
+        data = fh.read()
+    urllib.request.urlopen(remote_url, timeout=3.0)
+    return data, send_file(rel_file)
+'''
+    vuln_diff = DiffParser().parse_raw_snippet("web/routes.py", vuln_code)
+    vuln_cwes = {f.cwe_id for f in SurgicalAnalyzer().analyze_file_diff(vuln_diff)}
+    assert {"CWE-90", "CWE-22", "CWE-918"}.issubset(vuln_cwes)

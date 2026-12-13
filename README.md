@@ -9,7 +9,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/rajrajak99/kavach-ai?style=social)](https://github.com/rajrajak99/kavach-ai/stargazers)
 [![Release](https://img.shields.io/github/v/release/rajrajak99/kavach-ai?color=purple)](https://github.com/rajrajak99/kavach-ai/releases)
 [![CI Status](https://github.com/rajrajak99/kavach-ai/actions/workflows/kavach.yml/badge.svg)](https://github.com/rajrajak99/kavach-ai/actions)
-[![Tests: 133/133 Passing](https://img.shields.io/badge/Tests-133%2F133%20Passing-brightgreen.svg)](tests/)
+[![Tests: 156/156 Passing](https://img.shields.io/badge/Tests-156%2F156%20Passing-brightgreen.svg)](tests/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://python.org)
 [![Web Console](https://img.shields.io/badge/Web%20Console-Live%20(Next.js)-brightgreen.svg)](https://kavach-security.vercel.app)
@@ -114,9 +114,9 @@ Measured locally on Windows 11 (`python scripts/benchmark_local.py`):
 
 | Target | Files | Lines (LOC) | Pure AST Time | End-to-End CLI Wall Time | Findings |
 |---|---|---|---|---|---|
-| `samples/enterprise_vulnerable_system.py` | 1 | 1,510 | 204.3 ms (7,391 LOC/s) | 0.748 s (exit `1`) | 9 issues detected |
-| `samples/test_network.cpp` | 1 | 24 | — | 0.574 s (exit `1`) | 4 issues detected |
-| `core/` (Kavach AI's own core modules) | 23 | 6,863 | 1,089.9 ms (6,297 LOC/s) | 2.976 s (exit `0`) | 0 findings (`PASSED`) |
+| `samples/enterprise_vulnerable_system.py` | 1 | 1,510 | 262.4 ms (5,755 LOC/s) | 0.934 s (exit `1`) | 9 issues detected |
+| `samples/test_network.cpp` | 1 | 24 | — | 0.521 s (exit `1`) | 4 issues detected |
+| `core/` (Kavach AI's own core modules) | 23 | 7,784 | 2,134.8 ms (3,646 LOC/s) | 4.979 s (exit `0`) | 0 findings (`PASSED`) |
 
 *Timings vary by CPU speed, filesystem cache, and Python startup overhead.*
 
@@ -281,7 +281,7 @@ kavach-ai/
 │   └── vulnerable_samples.py
 ├── scripts/
 │   └── benchmark_local.py          # Reproducible local AST & CLI benchmark
-├── tests/                          # Pytest test suite (145 tests)
+├── tests/                          # Pytest test suite (156 tests)
 ├── pyproject.toml
 ├── setup.py
 └── LICENSE                         # Apache License 2.0
