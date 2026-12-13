@@ -622,6 +622,30 @@ ${f.fixed_code}
                         </div>
                       </div>
 
+                      {/* Cross-File Taint Traces (if any) */}
+                      {repoScanResult.cross_file_findings?.length > 0 && (
+                        <div className="space-y-3">
+                          <div className="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+                            <span>Cross-File Inter-Procedural Taint Traces ({repoScanResult.cross_file_findings.length})</span>
+                          </div>
+                          {repoScanResult.cross_file_findings.map((cf: any, idx: number) => (
+                            <div
+                              key={`cf-${idx}`}
+                              className="p-4 rounded-xl bg-[#111114] border border-amber-500/25 space-y-2 card-top-shine"
+                            >
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-xs font-semibold text-white">{cf.category}</span>
+                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                  {cf.cwe_id} • {cf.source_file}:{cf.source_line} ➔ {cf.sink_file}:{cf.sink_line}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-zinc-400 leading-relaxed">{cf.explanation}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
                       {/* Repo Findings List */}
                       {repoScanResult.findings.length === 0 ? (
                         <div className="p-8 rounded-xl bg-emerald-500/[0.04] border border-emerald-500/20 text-center space-y-2">

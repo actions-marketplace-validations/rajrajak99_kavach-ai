@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import zlib from "zlib";
-import { isSupportedScanFile, scanCodeWithFallback, ScanFinding } from "@/lib/scanner";
+import { isSupportedScanFile, scanCodeWithFallback, traceCrossFileTaint, ScanFinding } from "@/lib/scanner";
 
 export const maxDuration = 30;
 
@@ -222,6 +222,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const crossFileFindings = traceCrossFileTaint(entries);
+
     // Sort CRITICAL first, then HIGH/SECURITY, then by file_path and line_number
     const sevRank = (s: string) => (s === "CRITICAL" ? 0 : s === "HIGH" || s === "SECURITY" ? 1 : 2);
     allFindings.sort((a, b) => {
@@ -231,8 +233,9 @@ export async function POST(req: NextRequest) {
       return df !== 0 ? df : a.line_number - b.line_number;
     });
 
-    const critical = allFindings.filter((f) => f.severity === "CRITICAL").length;
+    const critical = allFindings.filter((f) => f.severity === "CRITICAL").length + crossFileFindings.length;
     const security = allFindings.filter((f) => f.severity !== "CRITICAL").length;
+    const totalIssues = allFindings.length + crossFileFindings.length;
     const score = Math.max(0, 100 - Math.min(100, critical * 18 + security * 8));
 
     const scanMs = Number((performance.now() - scanStart).toFixed(2));
@@ -248,26 +251,28 @@ export async function POST(req: NextRequest) {
         total_archive_files: totalArchiveFiles,
         languages: languageCounts,
       },
-      status: allFindings.length === 0 ? "PASSED" : "BLOCKED",
+      status: totalIssues === 0 ? "PASSED" : "BLOCKED",
       latency_ms: totalMs,
       scan_ms: scanMs,
       metrics: {
         critical,
         security,
         performance: 0,
-        total: allFindings.length,
+        cross_file: crossFileFindings.length,
+        total: totalIssues,
       },
       posture: {
         score,
         grade: score >= 90 ? "A" : score >= 70 ? "B" : score >= 50 ? "C" : "F",
         grade_label:
-          allFindings.length === 0
+          totalIssues === 0
             ? "Zero Hazards Detected • Ready for Merge"
-            : `${allFindings.length} Security Finding(s) Detected Across ${Object.keys(filesWithFindings).length} File(s)`,
+            : `${totalIssues} Security Finding(s) Detected Across ${Object.keys(filesWithFindings).length || 1} File(s)`,
         color: score >= 90 ? "#22C58B" : score >= 70 ? "#F59E0B" : "#F05252",
         cvss_max: critical > 0 ? 9.8 : security > 0 ? 7.5 : 0.0,
       },
       findings: allFindings.slice(0, 120),
+      cross_file_findings: crossFileFindings.slice(0, 40),
       files: filesWithFindings,
     });
   } catch (error: any) {

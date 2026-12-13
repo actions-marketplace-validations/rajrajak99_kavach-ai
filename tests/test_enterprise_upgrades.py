@@ -64,6 +64,62 @@ def test_cross_file_command_injection_taint():
     f = cf_findings[0]
     assert f.cwe_id == "CWE-78"
 
+
+def test_cross_file_multi_hop_python_taint():
+    scanner = ProjectASTScanner()
+    file_contents = {
+        "routes/user.py": (
+            "from services.auth import verify_user\n\n"
+            "async def get_profile(request):\n"
+            "    username = request.query_params.get('user')\n"
+            "    return verify_user(username)\n"
+        ),
+        "services/auth.py": (
+            "from db.repo import find_user\n\n"
+            "def verify_user(uname):\n"
+            "    return find_user(uname)\n"
+        ),
+        "db/repo.py": (
+            "import sqlite3\n\n"
+            "def find_user(account_name):\n"
+            "    cursor = sqlite3.connect('app.db').cursor()\n"
+            "    cursor.execute(f\"SELECT * FROM users WHERE name = '{account_name}'\")\n"
+            "    return cursor.fetchall()\n"
+        ),
+    }
+
+    res = scanner.analyze_file_bundle(file_contents, project_name="multi_hop_proj")
+    cf = res["cross_file_findings"]
+    assert len(cf) == 1
+    assert cf[0].cwe_id == "CWE-89"
+    assert cf[0].source_file == "routes/user.py"
+    assert cf[0].sink_file == "db/repo.py"
+    assert cf[0].sink_function == "find_user"
+
+
+def test_cross_file_js_ts_taint():
+    scanner = ProjectASTScanner()
+    file_contents = {
+        "routes/users.ts": (
+            "import { queryUserByEmail } from '../db/users';\n"
+            "export async function handler(req: any) {\n"
+            "  const email = req.body.email;\n"
+            "  return queryUserByEmail(email);\n"
+            "}\n"
+        ),
+        "db/users.ts": (
+            "export async function queryUserByEmail(userEmail: string) {\n"
+            "  return db.query(`SELECT * FROM users WHERE email = '${userEmail}'`);\n"
+            "}\n"
+        ),
+    }
+    res = scanner.analyze_file_bundle(file_contents, project_name="ts_proj")
+    cf = res["cross_file_findings"]
+    assert len(cf) >= 1
+    assert cf[0].cwe_id == "CWE-89"
+    assert cf[0].source_file == "routes/users.ts"
+    assert cf[0].sink_file == "db/users.ts"
+
 # ----------------- 2. ENTERPRISE FRAMEWORK RULES TESTS -----------------
 def test_rule_yaml_unsafe_load(parser, analyzer):
     code = "import yaml\ndata = yaml.load(raw_config)"

@@ -109,3 +109,71 @@ def insecure_cmd(user_arg):
     assert any(f.cwe_id == "CWE-89" for f in findings)
     assert any(f.cwe_id == "CWE-78" for f in findings)
 
+
+def test_re_search_and_aliased_yaml_safe_loader_not_flagged():
+    code = """
+import re
+from yaml import CSafeLoader as _Loader
+import yaml
+
+def inspect_sql(sql: str, stream):
+    m = re.search(r"SELECT\\s+(.*?)\\s+FROM\\s+users", sql, re.I)
+    cfg = yaml.load(stream, Loader=_Loader)
+    return m, cfg
+"""
+    findings = _scan_python(code)
+    assert [f for f in findings if f.cwe_id in ("CWE-90", "CWE-502")] == []
+
+
+def test_real_ldap_injection_and_unsafe_yaml_still_flagged():
+    code = """
+import ldap3
+import yaml
+
+def bad_lookup(conn, username, raw_yaml):
+    conn.search("dc=example,dc=com", f"(uid={username})")
+    return yaml.load(raw_yaml, Loader=yaml.FullLoader)
+"""
+    findings = _scan_python(code)
+    assert any(f.cwe_id == "CWE-90" for f in findings)
+    assert any(f.cwe_id == "CWE-502" for f in findings)
+
+
+def test_pathlib_uploads_slash_key_and_constant_path_read_not_flagged():
+    code = """
+from pathlib import Path
+
+CHANGELOG = Path(__file__).parent / "CHANGELOG.md"
+
+def store_blob(uploads: Path, key: str, content: bytes):
+    path = uploads / key
+    text = CHANGELOG.read_text(encoding="utf-8")
+    return path, text
+"""
+    findings = _scan_python(code)
+    assert [f for f in findings if f.cwe_id in ("CWE-369", "CWE-22")] == []
+
+
+def test_trusted_redirect_and_healthcheck_url_not_flagged_while_unvalidated_still_caught():
+    code = """
+from fastapi.responses import RedirectResponse
+from urllib import request
+
+BASE_URL = "http://localhost:8000"
+
+def safe_redirect(req, next_param: str):
+    target = safe_next_url(next_param, fallback="/admin/")
+    endpoint_url = f"{BASE_URL}/health"
+    r = request.urlopen(endpoint_url, timeout=5)
+    return RedirectResponse(target, status_code=303), r
+
+def unsafe_redirect(raw_next: str):
+    return RedirectResponse(raw_next, status_code=303)
+"""
+    findings = _scan_python(code)
+    cwe_601 = [f for f in findings if f.cwe_id == "CWE-601"]
+    assert len(cwe_601) == 1
+    assert cwe_601[0].line_number > 12
+    assert [f for f in findings if f.cwe_id == "CWE-918"] == []
+
+
