@@ -13,6 +13,7 @@ import {
   Copy,
   Check
 } from "lucide-react";
+import KavachLogo from "@/components/KavachLogo";
 
 export type ViewType = "inspector" | "posture" | "benchmark" | "pricing" | "github";
 

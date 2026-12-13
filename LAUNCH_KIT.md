@@ -1,14 +1,14 @@
-# 🚀 Kavach AI v1.6.0 — Launch Kit
+# 🚀 Kavach AI v1.6.1 — Launch Kit
 
-A copy-paste-ready distribution kit to launch **Kavach AI v1.6.0** across GitHub Releases, PyPI, Hacker News (`Show HN`), Reddit, X/Twitter, and LinkedIn.
+A copy-paste-ready distribution kit to launch **Kavach AI v1.6.1** across GitHub Releases, PyPI, Hacker News (`Show HN`), Reddit, X/Twitter, and LinkedIn.
 
 ---
 
-## 1. 🏷️ GitHub Release v1.6.0 Announcement Notes
+## 1. 🏷️ GitHub Release v1.6.1 Announcement Notes
 
-**Release Title**: `v1.6.0 — Instant GitHub Repo Web Scanner, Multi-Hop Cross-File Taint & BenchProctor 2026.12.01 Verified`  
-**Tag**: `v1.6.0`  
-**Direct Release Link**: [https://github.com/rajrajak99/kavach-ai/releases/new?tag=v1.6.0](https://github.com/rajrajak99/kavach-ai/releases/new?tag=v1.6.0)
+**Release Title**: `v1.6.1 — Instant GitHub Repo Web Scanner, Multi-Hop Cross-File Taint & BenchProctor 2026.12.01 Verified`  
+**Tag**: `v1.6.1`  
+**Direct Release Link**: [https://github.com/rajrajak99/kavach-ai/releases/new?tag=v1.6.1](https://github.com/rajrajak99/kavach-ai/releases/new?tag=v1.6.1)
 
 ```markdown
 ## 🛡️ What is Kavach AI?
@@ -24,6 +24,7 @@ Kavach AI (Apache-2.0) is a local-first static security inspector and surgical `
 ### 📦 Quick Start
 
 ```bash
+# Install or upgrade and scan the current repository
 pip install --upgrade kavach-ai && kavach .
 # or zero-install:
 pipx run kavach-ai .
@@ -39,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: rajrajak99/kavach-ai@v1.6.0
+      - uses: rajrajak99/kavach-ai@v1.6.1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           fail-on: 'CRITICAL'
@@ -54,7 +55,7 @@ Scan any public GitHub repo in seconds: **[kavach-security.vercel.app](https://k
 ## 2. 🐦 Twitter / X Launch Thread
 
 ```text
-1/7 🚨 We just shipped Kavach AI v1.6.0 (Apache-2.0) — a local-first AST SAST engine & `.patch` generator with sub-1% holdout FPR and a live public GitHub repo scanner.
+1/7 🚨 We just shipped Kavach AI v1.6.1 (Apache-2.0) — a local-first AST SAST engine & `.patch` generator with sub-1% holdout FPR and a live public GitHub repo scanner.
 
 Traditional SAST floods PRs with false alarms. We benchmarked against BenchProctor 2026.12.01 (scorer 2.0):
 
@@ -94,7 +95,7 @@ Built for developers who ship fast without leaking keys. Feedback welcome!
 
 ## 3. 🟠 Hacker News (Show HN)
 
-**Title**: `Show HN: Kavach AI (v1.6.0) – Local AST SAST & .patch generator (0.83% Python FPR on BenchProctor 2026.12.01)`
+**Title**: `Show HN: Kavach AI (v1.6.1) – Local AST SAST & .patch generator (0.83% Python FPR on BenchProctor 2026.12.01)`
 
 ```markdown
 Hi HN! I built Kavach AI (https://github.com/rajrajak99/kavach-ai, Apache-2.0) because developers turn off SAST when it floods PRs with false positives or only points out issues without generating reviewable patches.
@@ -123,7 +124,7 @@ Hey everyone!
 
 Most Python developers disable SAST in CI because tools like SonarQube or generic linters flag stylistic nits rather than actual security risks. Furthermore, Dependabot alerts flood inboxes for packages that aren't even imported in your application code.
 
-We just released **Kavach AI v1.6.0** (https://github.com/rajrajak99/kavach-ai, Apache-2.0) with a focus on low-noise deterministic security and instant developer usability:
+We just released **Kavach AI v1.6.1** (https://github.com/rajrajak99/kavach-ai, Apache-2.0) with a focus on low-noise deterministic security and instant developer usability:
 
 ### Key Capabilities:
 - **Inter-Procedural AST Taint Propagation**: Traces untrusted `request.args` through multi-file Python call graphs down to `cursor.execute()`, SQLAlchemy `text()`, `yaml.load()`, or `subprocess.run(shell=True)`.
@@ -140,7 +141,7 @@ kavach .
 
 GitHub Action:
 ```yaml
-- uses: rajrajak99/kavach-ai@v1.6.0
+- uses: rajrajak99/kavach-ai@v1.6.1
 ```
 
 Feedback and rule contributions are welcome!
@@ -153,7 +154,7 @@ Feedback and rule contributions are welcome!
 ```text
 Engineering teams shouldn't have to choose between shipping fast and passing security audits.
 
-Today we're releasing Kavach AI v1.6.0 (Apache-2.0) — with an instant public GitHub repo scanner (https://kavach-security.vercel.app), multi-hop cross-file taint tracking, and verified BenchProctor 2026.12.01 holdout benchmarks:
+Today we're releasing Kavach AI v1.6.1 (Apache-2.0) — with an instant public GitHub repo scanner (https://kavach-security.vercel.app), multi-hop cross-file taint tracking, and verified BenchProctor 2026.12.01 holdout benchmarks:
 
 🔍 Inter-Procedural Cross-File Taint Tracking: Catches deep injection vulnerabilities across multi-module microservices that standard single-file linters miss.
 🎯 AST Reachability Matrix: Eliminates 85% of supply-chain alert fatigue by only alerting on CVEs that are actively imported and reachable in your code.
