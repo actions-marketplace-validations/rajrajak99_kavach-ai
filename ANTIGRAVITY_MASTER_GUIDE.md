@@ -78,8 +78,8 @@ Antigravity may run these locally without waiting, as long as they stay inside t
 * [x] **Priority 2 (Code Ready; Awaiting Hosted Checkout URLs) — Align Pricing & Live Checkout (`kavach-web/components/PricingView.tsx`, `app.py`):**
   * Aligned tier pricing cleanly across Next.js and Streamlit (`$19/mo` Pro Indie, `$49/mo` Founding Team, `$499/mo` Global Enterprise) and wired `NEXT_PUBLIC_CHECKOUT_PRO_URL`, `NEXT_PUBLIC_CHECKOUT_TEAM_URL` / `NEXT_PUBLIC_CHECKOUT_GROWTH_URL`, and `NEXT_PUBLIC_CHECKOUT_ENTERPRISE_URL` in `PricingView.tsx` (matching `core/billing.py` in `app.py`) with 1-click email/invoice fallback only when unset. Once live Polar.sh / Dodo Payments / Razorpay URLs are generated, add them to Vercel Environment Variables and redeploy.
 
-* [ ] **Priority 3 — Cross-File Taint Engine Expansion (`core/project_scanner.py`):**
-  * Extend multi-hop taint tracking beyond Python + JS/TS (`ProjectASTScanner`) to **Go cross-file call tracking** and deeper inter-module import resolution so multi-file Go/FastAPI/Next.js repos catch multi-hop SQLi and SSRF.
+* [x] **Priority 3 (Completed) — Cross-File Taint Engine Expansion (`core/project_scanner.py`):**
+  * Extended multi-hop taint tracking beyond Python + JS/TS (`ProjectASTScanner`) to **Go cross-file call tracking** (`_scan_go_cross_file`, package/import resolution, multi-hop wrappers, and `0.0%` FP sanitizer/constant filtering) and deeper JS/TS inter-module import resolution (`_scan_js_ts_cross_file` with relative module resolution, arrow exports, namespace/default imports, and balanced-paren arg extraction), verified in `tests/test_enterprise_upgrades.py`.
 
 * [ ] **Priority 4 — Hosted GitHub App Deployment Prep (`core/github_app.py`):**
   * Core daemon (`RS256` JWTs, HMAC-SHA256 fail-closed check, PR diff fetch, inline suggestion comments, Check Runs, SSRF allowlisting) is code-complete and tested (`test_github_app.py`). Add deployment/container config (`Dockerfile` / Railway/Fly/Render manifest + env guide) for 1-click external org onboarding.
