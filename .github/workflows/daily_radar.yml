@@ -1,0 +1,49 @@
+name: Kavach AI Daily Radar
+
+on:
+  schedule:
+    # 9:00 AM IST (3:30 AM UTC) daily
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  radar-and-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt pytest
+
+      - name: Run pytest regression gate
+        run: pytest -o pythonpath=. tests/ -q
+
+      - name: Scan active public repos for Daily Radar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/daily_radar.py --min-stars 20 --per-lang 4 --out radar_report.md
+
+      - name: Open Daily Radar Issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TODAY=$(date -u +%Y-%m-%d)
+          gh issue create \
+            --title "[Daily Radar] $TODAY — Public Repo Triage Candidates" \
+            --body-file radar_report.md \
+            --label "radar" || \
+          gh issue create \
+            --title "[Daily Radar] $TODAY — Public Repo Triage Candidates" \
+            --body-file radar_report.md
