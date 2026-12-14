@@ -828,7 +828,7 @@ def render_paywall_card(feature_name: str, tier_needed: str = "PRO"):
     Renders an enterprise-grade paywall card with license key entry
     and frictionless 30-day enterprise pilot lead capture.
     """
-    plan_title = "Kavach Pro ($29/mo)" if tier_needed == "PRO" else "Growth Team ($99/mo)"
+    plan_title = "Pro Indie ($19/mo)" if tier_needed == "PRO" else "Founding Team ($49/mo)"
     st.markdown(f"""
     <div style="background: rgba(18, 23, 32, 0.95); border: 1px solid rgba(56, 189, 248, 0.35); border-left: 4px solid #38BDF8; border-radius: 8px; padding: 18px 22px; margin: 12px 0 16px 0; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px; flex-wrap:wrap; gap:8px;">
@@ -2275,9 +2275,9 @@ nav_title_map = {
 current_view_title = nav_title_map.get(active_tab, active_tab)
 
 if st.session_state.license_tier == PlanTier.TEAM_ENTERPRISE.value:
-    badge_html = '<span class="plan-pill plan-pill-team"><span class="status-dot-green"></span> Team ($99/mo)</span>'
+    badge_html = '<span class="plan-pill plan-pill-team"><span class="status-dot-green"></span> Team ($49/mo)</span>'
 elif st.session_state.is_pro_user:
-    badge_html = '<span class="plan-pill plan-pill-pro"><span class="status-dot-green"></span> Pro ($1/mo)</span>'
+    badge_html = '<span class="plan-pill plan-pill-pro"><span class="status-dot-green"></span> Pro ($19/mo)</span>'
 else:
     badge_html = '<span class="plan-pill"><span class="status-dot-green"></span> Free Community</span>'
 
@@ -3792,19 +3792,19 @@ elif active_tab == "Pricing":
             use_container_width=True
         )
 
-    # 2. DEVELOPER PRO ($1/mo or $10/yr)
+    # 2. PRO INDIE ($19/mo or $190/yr)
     with p2:
         if billing_cycle == "Monthly":
-            pro_price = "$1"
-            pro_sub = "$1 billed monthly • Solo Devs & Personal Repos"
+            pro_price = "$19"
+            pro_sub = "$19 billed monthly • Solo Devs & Private Repos"
         else:
-            pro_price = "$0.83"
-            pro_sub = "$10 billed annually • Solo Devs (Unlimited Private Repos)"
+            pro_price = "$15.80"
+            pro_sub = "$190 billed annually (2 months free) • Solo Devs"
 
         pro_active = "pricing-card-active" if is_pro else ""
         st.markdown(f"""
         <div class="pricing-card {pro_active}">
-            <div class="card-tier-title">Developer Pro</div>
+            <div class="card-tier-title">Pro Indie</div>
             <div class="card-tier-amt">{pro_price}<span style="font-size:14px; color:#667080; font-weight:500;">/mo</span></div>
             <div class="card-tier-sub">{pro_sub}</div>
             <div class="card-features-list">
@@ -3820,33 +3820,33 @@ elif active_tab == "Pricing":
         if is_pro:
             st.button("✓ Active Plan", key="btn_activate_pro", disabled=True, use_container_width=True)
         elif checkout_urls.get("pro"):
-            st.link_button(f"Checkout Developer Pro ({pro_price}/mo)", checkout_urls["pro"], type="primary", use_container_width=True)
+            st.link_button(f"Checkout Pro Indie ({pro_price}/mo)", checkout_urls["pro"], type="primary", use_container_width=True)
         else:
             st.link_button(
-                f"Get Developer Pro ({pro_price}/mo — 1-Click Email)",
-                BillingManager.get_gmail_invoice_url(f"Developer Pro ({pro_price}/mo)", billing_cycle),
+                f"Get Pro Indie ({pro_price}/mo — 1-Click Email)",
+                BillingManager.get_gmail_invoice_url(f"Pro Indie ({pro_price}/mo)", billing_cycle),
                 type="primary",
                 use_container_width=True
             )
             st.markdown(
-                f"<div style='text-align:center; margin-top:4px;'><a href='{BillingManager.get_invoice_request_url(f'Developer Pro ({pro_price}/mo)', billing_cycle, use_gmail_web=False)}' style='color:#64748B; font-size:11px; text-decoration:none;'>or open default mail app (mailto)</a></div>",
+                f"<div style='text-align:center; margin-top:4px;'><a href='{BillingManager.get_invoice_request_url(f'Pro Indie ({pro_price}/mo)', billing_cycle, use_gmail_web=False)}' style='color:#64748B; font-size:11px; text-decoration:none;'>or open default mail app (mailto)</a></div>",
                 unsafe_allow_html=True
             )
 
-    # 3. GROWTH TEAM ($99/mo or $990/yr) - 🔥 MOST POPULAR FOR STARTUPS
+    # 3. FOUNDING TEAM ($49/mo or $490/yr, reg. $99/mo)
     with p3:
         if billing_cycle == "Monthly":
-            growth_price = "$99"
-            growth_sub = "$99 billed monthly • Funded Startups & Teams"
+            growth_price = "$49"
+            growth_sub = "$49 billed monthly • Founding startup rate (reg. $99/mo)"
         else:
-            growth_price = "$82.50"
-            growth_sub = "$990 billed annually (Save $198) • Teams"
+            growth_price = "$40.80"
+            growth_sub = "$490 billed annually (Founding rate, reg. $99/mo)"
 
         growth_active = "pricing-card-active" if is_team else ""
         st.markdown(f"""
         <div class="pricing-card pricing-card-featured {growth_active}">
-            <div class="popular-badge">🔥 Most Popular For Startups</div>
-            <div class="card-tier-title">Growth Team</div>
+            <div class="popular-badge">🔥 Founding Offer • Save 50%</div>
+            <div class="card-tier-title">Founding Team</div>
             <div class="card-tier-amt">{growth_price}<span style="font-size:14px; color:#64748B; font-weight:500;">/mo</span></div>
             <div class="card-tier-sub">{growth_sub}</div>
             <div class="card-features-list">
@@ -3864,16 +3864,16 @@ elif active_tab == "Pricing":
         if is_team:
             st.button("✓ Active Plan", key="btn_activate_growth", disabled=True, use_container_width=True)
         elif growth_url:
-            st.link_button(f"Upgrade Growth Team ({growth_price}/mo)", growth_url, type="primary", use_container_width=True)
+            st.link_button(f"Claim Founding Team ({growth_price}/mo)", growth_url, type="primary", use_container_width=True)
         else:
             st.link_button(
-                f"Upgrade Growth Team ({growth_price}/mo — 1-Click Email)",
-                BillingManager.get_gmail_invoice_url(f"Growth Team ({growth_price}/mo)", billing_cycle),
+                f"Claim Founding Team ({growth_price}/mo — 1-Click Email)",
+                BillingManager.get_gmail_invoice_url(f"Founding Team ({growth_price}/mo)", billing_cycle),
                 type="primary",
                 use_container_width=True
             )
             st.markdown(
-                f"<div style='text-align:center; margin-top:4px;'><a href='{BillingManager.get_invoice_request_url(f'Growth Team ({growth_price}/mo)', billing_cycle, use_gmail_web=False)}' style='color:#64748B; font-size:11px; text-decoration:none;'>or open default mail app (mailto)</a></div>",
+                f"<div style='text-align:center; margin-top:4px;'><a href='{BillingManager.get_invoice_request_url(f'Founding Team ({growth_price}/mo)', billing_cycle, use_gmail_web=False)}' style='color:#64748B; font-size:11px; text-decoration:none;'>or open default mail app (mailto)</a></div>",
                 unsafe_allow_html=True
             )
 
@@ -3925,14 +3925,14 @@ elif active_tab == "Pricing":
                 <span style="font-size: 15px; font-weight: 700; color: #F8FAFC;">💰 Transparent ROI: Kavach AI vs Legacy Security Scanners</span>
                 <div style="font-size: 12px; color: #94A3B8; margin-top: 2px;">Why modern engineering teams choose Kavach AI over noisy legacy tools.</div>
             </div>
-            <span style="background: rgba(56, 189, 248, 0.15); color: #7DD3FC; border: 1px solid rgba(56, 189, 248, 0.35); font-weight: 700; font-size: 11.5px; padding: 4px 12px; border-radius: 9999px; box-shadow: 0 0 12px rgba(56, 189, 248, 0.22);">Save $3,810+ Every Single Year</span>
+            <span style="background: rgba(56, 189, 248, 0.15); color: #7DD3FC; border: 1px solid rgba(56, 189, 248, 0.35); font-weight: 700; font-size: 11.5px; padding: 4px 12px; border-radius: 9999px; box-shadow: 0 0 12px rgba(56, 189, 248, 0.22);">Save $4,310+ Every Single Year</span>
         </div>
         <div style="overflow-x: auto;">
             <table style="width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left;">
                 <thead>
                     <tr style="background: #0B0E14; color: #64748B; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #1E293B;">
                         <th style="padding: 12px 16px;">Feature / Metric</th>
-                        <th style="padding: 12px 16px; background: rgba(56, 189, 248, 0.10); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">🛡️ Kavach AI (Growth Team)</th>
+                        <th style="padding: 12px 16px; background: rgba(56, 189, 248, 0.10); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">🛡️ Kavach AI (Founding Team)</th>
                         <th style="padding: 12px 16px;">Semgrep Team</th>
                         <th style="padding: 12px 16px;">Snyk Developer</th>
                     </tr>
@@ -3940,13 +3940,13 @@ elif active_tab == "Pricing":
                 <tbody style="color: #94A3B8;">
                     <tr style="border-bottom: 1px solid #1E293B;">
                         <td style="padding: 12px 16px; font-weight: 600; color: #F8FAFC;">Monthly Cost</td>
-                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">$99 / month</td>
+                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">$49 / month</td>
                         <td style="padding: 12px 16px;">$400 / month</td>
                         <td style="padding: 12px 16px;">$500 / month</td>
                     </tr>
                     <tr style="border-bottom: 1px solid #1E293B;">
                         <td style="padding: 12px 16px; font-weight: 600; color: #F8FAFC;">Annual Subscription</td>
-                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">$990 / year</td>
+                        <td style="padding: 12px 16px; background: rgba(56, 189, 248, 0.05); color: #38BDF8; font-weight: 700; border-left: 1px solid rgba(56, 189, 248, 0.25); border-right: 1px solid rgba(56, 189, 248, 0.25);">$490 / year</td>
                         <td style="padding: 12px 16px;">$4,800 / year</td>
                         <td style="padding: 12px 16px;">$6,000 / year</td>
                     </tr>
@@ -3982,7 +3982,7 @@ elif active_tab == "Pricing":
                     </tr>
                     <tr style="background: rgba(56, 189, 248, 0.06);">
                         <td style="padding: 14px 16px; font-weight: 700; color: #F8FAFC;">Annual Team Cost</td>
-                        <td style="padding: 14px 16px; background: rgba(56, 189, 248, 0.12); color: #38BDF8; font-weight: 800; font-size: 14px; border-left: 1px solid rgba(56, 189, 248, 0.35); border-right: 1px solid rgba(56, 189, 248, 0.35);">$990 / year</td>
+                        <td style="padding: 14px 16px; background: rgba(56, 189, 248, 0.12); color: #38BDF8; font-weight: 800; font-size: 14px; border-left: 1px solid rgba(56, 189, 248, 0.35); border-right: 1px solid rgba(56, 189, 248, 0.35);">$490 / year</td>
                         <td style="padding: 14px 16px; color: #F05252; font-weight: 700;">$4,800 / year</td>
                         <td style="padding: 14px 16px; color: #F05252; font-weight: 700;">$6,000 / year</td>
                     </tr>

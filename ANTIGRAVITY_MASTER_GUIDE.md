@@ -1,0 +1,111 @@
+# ANTIGRAVITY_MASTER_GUIDE.md — Kavach AI Autonomous Engineering & Unicorn-Track Operating System
+
+> **How to use this file:** Save this file in the root of `rajrajak99/kavach-ai` as `ANTIGRAVITY_MASTER_GUIDE.md`. Each day, trigger it (or schedule it via Antigravity `/schedule`):\
+> `"Read ANTIGRAVITY_MASTER_GUIDE.md and execute today's highest-priority incomplete sprint task."`
+
+---
+
+## 1. Mission & Verified Baseline (`v1.6.1` — Commit `cab8a96`)
+
+* **Product:** Kavach AI (`https://github.com/rajrajak99/kavach-ai`) — Local-first AST pre-merge security scanner, 1-click GitHub PR patcher, and DevSecOps platform (`https://kavach-security.vercel.app`).
+* **North Star Goal:** Reach **First 10 Paying Customers (\$1K MRR) ➔ 50+ Real OSS Bugs Credited + Show HN Launch ➔ \$1M–\$5M ARR / Seed & Series A Unicorn Track**.
+* **Current Verified Baseline:**
+  * `v1.6.1` | **157/157 `pytest` tests passing** (`core/` self-scan = `0` findings across 23 files)
+  * BenchProctor `v2026.12.01` Out-of-Sample Holdout (frozen `v1.5.0` rules): **0.83% Flat FPR** across 2,160 unseen Python cases, **1.000 CWE Naming Precision**
+  * `v1.6.0` JS/TS Polyglot: **0.00% FPR** & **100% TPR** across 8 JS/TS folders; `v1.6.1` targeted check: `python/django` **48 TP / 0 FP (0.0% FPR)**, `python/fastapi` **85 TP / 0 FP (0.0% FPR)**, `go/gin` **51 TP / 0 FP (0.0% FPR)**
+  * Live Web App (`https://kavach-security.vercel.app`): Midnight Cyber-Sapphire UI, `?repo=owner/repo` auto-scan (`/api/scan-repo`), Share link, and `.md` export live (`DiffViewer.tsx` has `overflow-x-auto`)
+  * Credited OSS catches: `adamrefaey/asynctasq` (`v2.0.0`), `browser-use/browser-use` (`ec77a742`), `profxadke/infosecNews` (`#1`)
+
+---
+
+## 2. Execution Boundaries (Strict Safety Rules for Antigravity)
+
+### Auto-Run Allowed (Safe Local Commands)
+
+Antigravity may run these locally without waiting, as long as they stay inside the repo directory:
+
+* `git status`, `git diff`, `git pull --rebase`
+* `python -m pytest -o pythonpath=. tests/ -q`
+* `python scripts/benchmark_local.py`
+* `python cli.py <target> --json` / `--sarif`
+* `python scripts/daily_radar.py --min-stars 500 --per-lang 1` (read-only bounded smoke test)
+* `npm run build` / `npm run lint` / `node --test` inside `kavach-web/`
+* Editing code, tests, docs, and writing `DAILY_REPORT.md`
+
+### Always Require Founder Approval (Never Auto-Execute)
+
+* **Never** run `git push`, `python -m twine upload dist/*` (keep gated on PyPI token availability), or `vercel --prod` without showing the diff/test summary to Raja first.
+* **Never** open Pull Requests, comments, or issues on external third-party GitHub repositories automatically.
+* **Never** send emails, LinkedIn messages, or Discord posts automatically.
+* **Never** leave hardcoded fallback secrets in production paths, disable HMAC/Ed25519 checks, or weaken `0.0%–0.83%` FPR guardrails.
+
+---
+
+## 3. 24/7 Background Architecture (Cloud + Local)
+
+1. **Cloud Background (`.github/workflows/daily_radar.yml` — Live on `main` at Commit `c183f40`):**
+
+   * `scripts/daily_radar.py` queries active public repos (`stars:>=20 size:<50000 archived:false fork:false`), downloads bounded `codeload.github.com` tarballs (20 MB cap), and runs `DiffParser + SurgicalAnalyzer` in strictly read-only mode.
+   * `daily_radar.yml` runs daily at `03:30 UTC` (`09:00 AM IST`) and opens a `[Daily Radar]` review issue on `rajrajak99/kavach-ai`.
+
+2. **Local Background (Antigravity `/schedule` or Windows Task Scheduler):**
+
+   * Use Antigravity's built-in `/schedule` command (or Windows Task Scheduler) for recurring local health checks (`pytest`, `benchmark_local.py`, and reading `DAILY_REPORT.md`).
+   * *Windows Environment Note:* `gh` CLI may not be installed (`winget install GitHub.cli`). If `gh` is unavailable, fetch the latest `[Daily Radar]` issue via GitHub REST API or skip cleanly without failing the sprint.
+
+---
+
+## 4. Daily Execution Loop (Run Once Per Day)
+
+### Step 1: Sync & Health Check
+
+1. Run `git status` and `python -m pytest -o pythonpath=. tests/ -q`.
+2. If any test fails, fix the regression **before** starting new feature work.
+3. If `gh` CLI is installed (or via GitHub REST API), inspect the latest `[Daily Radar]` issue for any new candidate repos.
+
+### Step 2: Zero-Noise Calibration (From Real-World Repos)
+
+1. If Raja flagged any False Positive or False Negative from `[Daily Radar]` repos, inspect the exact AST/polyglot pattern.
+2. Fix it in `core/surgical_analyzer.py` or `core/polyglot/` and add **both** a positive (vulnerable) and negative (safe sanitized) unit test in `tests/`.
+
+### Step 3: Active Sprint Backlog (Execute Top Incomplete Item First)
+
+* [x] **Priority 1 (Completed) — Fix `/api/license` Security & Parsing Bugs (`kavach-web/app/api/license/route.ts`, `kavach-web/lib/license.ts`):**
+  1. Removed the hardcoded fallback `"kavach_master_hmac_secret_2026"` in `getMasterSecret()` when `NODE_ENV === "production"` (fails closed with HTTP 500 if `KAVACH_MASTER_SECRET` / `KAVACH_MASTER_SIGNING_KEY` is unset).
+  2. Fixed the JavaScript Ed25519 parsing bug (`split("-", 3)`) using `indexOf` on the first two hyphens so `-` characters inside Base64URL payloads are preserved.
+  3. Added `kavach-web/tests/license.test.mjs` (`node --test`) verifying production fail-closed behavior, Base64URL `-` payload parsing, fake-key rejection, and `claim_pilot` + `activate`.
+
+* [x] **Priority 2 (Code Ready; Awaiting Hosted Checkout URLs) — Align Pricing & Live Checkout (`kavach-web/components/PricingView.tsx`, `app.py`):**
+  * Aligned tier pricing cleanly across Next.js and Streamlit (`$19/mo` Pro Indie, `$49/mo` Founding Team, `$499/mo` Global Enterprise) and wired `NEXT_PUBLIC_CHECKOUT_PRO_URL`, `NEXT_PUBLIC_CHECKOUT_TEAM_URL` / `NEXT_PUBLIC_CHECKOUT_GROWTH_URL`, and `NEXT_PUBLIC_CHECKOUT_ENTERPRISE_URL` in `PricingView.tsx` (matching `core/billing.py` in `app.py`) with 1-click email/invoice fallback only when unset. Once live Polar.sh / Dodo Payments / Razorpay URLs are generated, add them to Vercel Environment Variables and redeploy.
+
+* [ ] **Priority 3 — Cross-File Taint Engine Expansion (`core/project_scanner.py`):**
+  * Extend multi-hop taint tracking beyond Python + JS/TS (`ProjectASTScanner`) to **Go cross-file call tracking** and deeper inter-module import resolution so multi-file Go/FastAPI/Next.js repos catch multi-hop SQLi and SSRF.
+
+* [ ] **Priority 4 — Hosted GitHub App Deployment Prep (`core/github_app.py`):**
+  * Core daemon (`RS256` JWTs, HMAC-SHA256 fail-closed check, PR diff fetch, inline suggestion comments, Check Runs, SSRF allowlisting) is code-complete and tested (`test_github_app.py`). Add deployment/container config (`Dockerfile` / Railway/Fly/Render manifest + env guide) for 1-click external org onboarding.
+
+* [ ] **Priority 5 — Weekly Quality, Benchmark & Distribution Check:**
+  * Verify `README.md` wild-bug "Hall of Fame" updates, run `scripts/benchmark_local.py`, confirm `dist/*` readiness for `twine upload` (only when PyPI token is available), and prepare `Show HN` / CTO outreach metrics.
+
+#### Already Completed Baseline (v1.6.1)
+
+* [x] Web `?repo=owner/repo` auto-scan (`/api/scan-repo`), Share link, `.md` export, and `DiffViewer.tsx` `overflow-x-auto`.
+* [x] `core/github_app.py` RS256 JWTs, inline suggestions, Check Runs, and `test_github_app.py`.
+* [x] Python (`django`, `fastapi`) & Go (`gin`) `0.0% FPR` upgrade + `test_zero_noise_regressions.py`.
+* [x] `README.md` Quickstart (`pip install --upgrade kavach-ai && kavach .`) & `benchmark_local.py` (`0` findings on `core/`).
+
+### Step 4: Mandatory Verification Gate
+
+Before finishing any sprint task, run and confirm:
+
+1. `python -m pytest -o pythonpath=. tests/ -q` -> **100% pass**
+2. `node --test` + `npm run build` in `kavach-web/` -> **0 errors**
+3. `python scripts/benchmark_local.py` -> **0 findings on `core/`**
+
+### Step 5: Write `DAILY_REPORT.md` for Raja
+
+Summarize in `DAILY_REPORT.md`:
+
+* What was built/fixed today (files changed + exact test results).
+* Top 2–3 `[Daily Radar]` candidate repos ready for Raja's manual review & PR/outreach.
+* Exact `git push` / `vercel deploy --prod` / `twine upload` commands waiting for Raja's approval.

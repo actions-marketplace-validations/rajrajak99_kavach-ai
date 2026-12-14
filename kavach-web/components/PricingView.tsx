@@ -1,9 +1,19 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, Mail, ExternalLink, Crown, Sparkles, ShieldCheck } from "lucide-react";
+import { Check, Mail, ExternalLink, Crown, Sparkles, ShieldCheck, CreditCard } from "lucide-react";
 
 const FOUNDER_EMAIL = "rajabhaiyarajak2008@gmail.com";
+
+const CHECKOUT_URLS = {
+  pro: (process.env.NEXT_PUBLIC_CHECKOUT_PRO_URL || "").trim(),
+  team: (
+    process.env.NEXT_PUBLIC_CHECKOUT_TEAM_URL ||
+    process.env.NEXT_PUBLIC_CHECKOUT_GROWTH_URL ||
+    ""
+  ).trim(),
+  enterprise: (process.env.NEXT_PUBLIC_CHECKOUT_ENTERPRISE_URL || "").trim(),
+};
 
 export default function PricingView() {
   const [isAnnual, setIsAnnual] = useState(true);
@@ -44,10 +54,10 @@ export default function PricingView() {
       accent: "cyan",
     },
     {
-      name: "Developer Pro",
-      price: isAnnual ? "$10" : "$1",
-      period: isAnnual ? "/year" : "/month",
-      sub: isAnnual ? "$10 billed annually • Single engineers" : "$1 billed monthly • Personal projects",
+      name: "Pro Indie",
+      price: isAnnual ? "$15.80" : "$19",
+      period: "/month",
+      sub: isAnnual ? "$190 billed annually (2 months free) • Solo devs" : "$19 billed monthly • Solo devs & private repos",
       features: [
         "Unlimited private repos (1 seat)",
         "Automated PR review bot",
@@ -55,16 +65,17 @@ export default function PricingView() {
         "VS Code lightbulb quick-fixes",
         "Standard CI/CD execution queue",
       ],
-      buttonText: "Upgrade Developer Pro",
+      buttonText: "Upgrade Pro Indie",
+      checkoutUrl: CHECKOUT_URLS.pro,
       featured: false,
       accent: "sky",
     },
     {
-      name: "Growth Team",
-      price: isAnnual ? "$990" : "$99",
-      period: isAnnual ? "/year" : "/month",
-      sub: isAnnual ? "$990 billed annually (Save $198) • Teams" : "$99 billed monthly • High-speed startups",
-      badge: "🔥 Most Popular For Startups",
+      name: "Founding Team",
+      price: isAnnual ? "$40.80" : "$49",
+      period: "/month",
+      sub: isAnnual ? "$490 billed annually (Founding rate, reg. $99/mo)" : "$49 billed monthly • Founding startup rate (reg. $99/mo)",
+      badge: "🔥 Founding Offer • Save 50%",
       features: [
         "Up to 15 engineers (Zero per-seat tax)",
         "Unlimited private repositories",
@@ -73,14 +84,15 @@ export default function PricingView() {
         "Pytest self-healing test engine",
         "Priority CI queue & SLA response",
       ],
-      buttonText: "Upgrade Growth Team",
+      buttonText: "Claim Founding Team",
+      checkoutUrl: CHECKOUT_URLS.team,
       featured: true,
       accent: "violet",
     },
     {
       name: "Global Enterprise",
-      price: isAnnual ? "$4,990" : "$499",
-      period: isAnnual ? "/year" : "/month",
+      price: isAnnual ? "$415.80" : "$499",
+      period: "/month",
       sub: isAnnual ? "$4,990 billed annually (Save $998)" : "$499 billed monthly • Large organizations",
       features: [
         "Unlimited engineers & orgs",
@@ -91,6 +103,7 @@ export default function PricingView() {
         "24/7 Priority SLA & dedicated lead",
       ],
       buttonText: "Contact Enterprise",
+      checkoutUrl: CHECKOUT_URLS.enterprise,
       featured: false,
       accent: "gold",
     },
@@ -133,7 +146,7 @@ export default function PricingView() {
             >
               <span>Annual (2 Months Free)</span>
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
-                Save $198+
+                Save up to $998
               </span>
             </button>
           </div>
@@ -193,6 +206,33 @@ export default function PricingView() {
                 <span>Install Free on GitHub</span>
                 <ExternalLink className="w-3 h-3 text-sky-400" />
               </a>
+            ) : p.checkoutUrl ? (
+              <div className="space-y-1.5">
+                <a
+                  href={p.checkoutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`w-full py-2.5 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
+                    p.featured
+                      ? "kavach-btn-primary"
+                      : p.accent === "gold"
+                      ? "bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40"
+                      : "bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-400/35"
+                  }`}
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>{p.buttonText}</span>
+                  <ExternalLink className="w-3 h-3 opacity-80" />
+                </a>
+                <a
+                  href={buildPlanEmail(p.name, p.price, p.period, true)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block text-center text-[10px] font-mono text-slate-500 hover:text-sky-300 transition-colors"
+                >
+                  or request direct invoice
+                </a>
+              </div>
             ) : (
               <div className="space-y-1.5">
                 <a
@@ -229,7 +269,7 @@ export default function PricingView() {
             Transparent ROI: Kavach AI vs Legacy Security Scanners
           </span>
           <span className="text-[11px] font-mono font-semibold text-sky-300 bg-sky-500/15 px-3 py-1 rounded-full border border-sky-400/30 shadow-[0_0_12px_rgba(56,189,248,0.2)]">
-            Save $3,810+ Every Single Year
+            Save $4,310+ Every Single Year
           </span>
         </div>
         <div className="overflow-x-auto">
@@ -238,7 +278,7 @@ export default function PricingView() {
               <tr className="border-b border-white/[0.08] text-slate-400 uppercase tracking-wider text-[10.5px] font-mono bg-[#060B1D]">
                 <th className="py-3 px-4 font-medium">Feature / Metric</th>
                 <th className="py-3 px-4 bg-gradient-to-b from-sky-500/15 to-indigo-500/10 text-sky-300 border-x border-sky-400/25 font-bold">
-                  Kavach AI (Growth Team)
+                  Kavach AI (Founding Team)
                 </th>
                 <th className="py-3 px-4 font-medium">Semgrep Team</th>
                 <th className="py-3 px-4 font-medium">Snyk Developer</th>
@@ -247,13 +287,13 @@ export default function PricingView() {
             <tbody className="divide-y divide-white/[0.06] text-slate-300">
               <tr className="hover:bg-white/[0.03] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">Monthly Cost</td>
-                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$99 / month</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$49 / month</td>
                 <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$400 / month</td>
                 <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$500 / month</td>
               </tr>
               <tr className="hover:bg-white/[0.03] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">Annual Subscription</td>
-                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$990 / year</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$490 / year</td>
                 <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$4,800 / year</td>
                 <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$6,000 / year</td>
               </tr>
@@ -277,7 +317,7 @@ export default function PricingView() {
               </tr>
               <tr className="bg-gradient-to-r from-sky-500/15 via-indigo-500/15 to-violet-500/10 font-bold">
                 <td className="py-3.5 px-4 text-white">Annual Team Cost</td>
-                <td className="py-3.5 px-4 text-sky-300 border-x border-sky-400/30 font-mono text-sm tabular-nums">$990 / year</td>
+                <td className="py-3.5 px-4 text-sky-300 border-x border-sky-400/30 font-mono text-sm tabular-nums">$490 / year</td>
                 <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$4,800 / year</td>
                 <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$6,000 / year</td>
               </tr>
