@@ -642,17 +642,40 @@ class SurgicalAnalyzer:
                                     if cmp_left.args and isinstance(cmp_left.args[0], ast.Name):
                                         sanitized.add(cmp_left.args[0].id)
 
-                    # Pattern C: if not var.startswith(base_dir) or if base not in candidate.parents
+                    # Pattern C: if not var.startswith(base_dir) or if base not in candidate.parents or is_relative_to
                     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
                         operand = test.operand
                         if isinstance(operand, ast.Call) and isinstance(operand.func, ast.Attribute):
-                            if operand.func.attr == "startswith" and isinstance(operand.func.value, ast.Name):
+                            if operand.func.attr in ("startswith", "is_relative_to") and isinstance(operand.func.value, ast.Name):
                                 sanitized.add(operand.func.value.id)
+                            elif (
+                                operand.func.attr == "is_relative_to"
+                                and isinstance(operand.func.value, ast.Call)
+                                and isinstance(operand.func.value.func, ast.Attribute)
+                                and isinstance(operand.func.value.func.value, ast.Name)
+                            ):
+                                sanitized.add(operand.func.value.func.value.id)
                     test_src = ast.unparse(test) if hasattr(ast, "unparse") else ""
                     if ".parents" in test_src:
                         for sub in ast.walk(test):
                             if isinstance(sub, ast.Attribute) and sub.attr == "parents" and isinstance(sub.value, ast.Name):
                                 sanitized.add(sub.value.id)
+                    # Django DRF Serializer: if not _ser.is_valid(): return ...
+                    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and ".is_valid(" in test_src:
+                        for m_ser in re.finditer(r"RegexField\s*\(\s*[\"']([^\"']+)[\"']", full_code if False else ""):
+                            pass
+                        # Mark variables checked via serializer when RegexField exists in module
+                        for sub in ast.walk(tree):
+                            if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "RegexField":
+                                if sub.args and isinstance(sub.args[0], ast.Constant) and _is_safe_pattern(str(sub.args[0].value)):
+                                    for asn in ast.walk(tree):
+                                        if isinstance(asn, ast.Assign) and isinstance(asn.value, ast.Call):
+                                            for kw in asn.value.keywords:
+                                                if kw.arg == "data" and isinstance(kw.value, ast.Dict):
+                                                    for dv in kw.value.values:
+                                                        for sdv in ast.walk(dv):
+                                                            if isinstance(sdv, ast.Name):
+                                                                sanitized.add(sdv.id)
 
                     # Pattern D: urlparse / hostname / netloc validation guard with early return/raise
                     if any(k in test_src for k in ("netloc", "hostname", "scheme", "urlparse")):
@@ -735,6 +758,13 @@ class SurgicalAnalyzer:
                                 sanitized.add(tid)
                         elif fn == "render":
                             kw_vals = [kw.value for kw in node.value.keywords]
+                            if not kw_vals and node.value.args:
+                                # Django Template(...).render(Context({'value': str(processed)}))
+                                a0 = node.value.args[0]
+                                if isinstance(a0, ast.Call) and a0.args and isinstance(a0.args[0], ast.Dict):
+                                    kw_vals = list(a0.args[0].values)
+                                elif isinstance(a0, ast.Dict):
+                                    kw_vals = list(a0.values)
                             if kw_vals and all(
                                 (isinstance(v, ast.Name) and v.id in sanitized)
                                 or (isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and v.func.id == "str" and v.args and isinstance(v.args[0], ast.Name) and v.args[0].id in sanitized)
@@ -1419,7 +1449,12 @@ class SurgicalAnalyzer:
                 # Feature 11: Dynamic Code Execution via eval() / exec() (CWE-95)
                 if isinstance(node.func, ast.Name) and node.func.id in ("eval", "exec") and node.args and node.lineno in changed_line_nums:
                     arg0 = node.args[0]
-                    if not isinstance(arg0, ast.Constant):
+                    is_arg_sanitized = (
+                        (isinstance(arg0, ast.Name) and arg0.id in sanitized_vars)
+                        or (isinstance(arg0, ast.Call) and isinstance(arg0.func, ast.Name) and arg0.func.id == "str" and arg0.args and isinstance(arg0.args[0], ast.Name) and arg0.args[0].id in sanitized_vars)
+                        or (bool([s.id for s in ast.walk(arg0) if isinstance(s, ast.Name)]) and all(s.id in sanitized_vars or s.id in uppercase_constants or s.id in ("str", "int", "float") for s in ast.walk(arg0) if isinstance(s, ast.Name)))
+                    )
+                    if not isinstance(arg0, ast.Constant) and not is_arg_sanitized:
                         line_str = lines_by_num.get(node.lineno, f"{node.func.id}(...)")
                         indent = len(line_str) - len(line_str.lstrip())
                         indent_str = " " * indent
@@ -1759,6 +1794,12 @@ class SurgicalAnalyzer:
                     )
             elif fn_name in ("HTMLResponse", "HttpResponse", "render_template_string", "Markup"):
                 body_arg = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "content"), None)
+                if fn_name == "HttpResponse":
+                    ct_kw = next((kw.value for kw in node.keywords if kw.arg == "content_type"), None)
+                    has_html_ct = isinstance(ct_kw, ast.Constant) and "html" in str(ct_kw.value).lower()
+                    body_src = _unparse(body_arg) if body_arg is not None else ""
+                    if not has_html_ct and "<" not in body_src:
+                        body_arg = None
                 if body_arg is not None and _has_dynamic_interp(body_arg) and not _is_expr_safe_or_sanitized(body_arg):
                     _add_py_finding(
                         node.lineno, "HIGH", "Cross-Site Scripting (XSS) via Unescaped HTML", "CWE-79",

@@ -177,3 +177,96 @@ def unsafe_redirect(raw_next: str):
     assert [f for f in findings if f.cwe_id == "CWE-918"] == []
 
 
+def test_python_is_relative_to_and_sanitized_exec_guards():
+    safe_code = """
+import re
+from pathlib import Path
+
+BASE = Path("/var/app/uploads").resolve()
+
+def read_safe(filename: str, expr: str):
+    target = (BASE / filename).resolve()
+    if not target.is_relative_to(BASE):
+        raise ValueError("path traversal")
+    if not re.fullmatch(r"[0-9+\\-*/ ]+", expr):
+        raise ValueError("invalid expr")
+    data = target.read_text(encoding="utf-8")
+    result = eval(expr)
+    return data, result
+"""
+    safe_findings = _scan_python(safe_code)
+    assert [f for f in safe_findings if f.cwe_id in ("CWE-22", "CWE-95")] == []
+
+    unsafe_code = """
+from pathlib import Path
+
+def read_unsafe(filename: str, user_expr: str):
+    content = open("/var/app/uploads/" + filename, "r").read()
+    val = eval(user_expr)
+    return content, val
+"""
+    unsafe_findings = _scan_python(unsafe_code)
+    assert any(f.cwe_id == "CWE-22" for f in unsafe_findings)
+    assert any(f.cwe_id == "CWE-95" for f in unsafe_findings)
+
+
+def test_django_httpresponse_and_template_context_xss():
+    safe_code = """
+import html
+from django.http import HttpResponse
+from django.template import Context, Template
+
+def safe_views(request, name: str):
+    plain = HttpResponse("ok")
+    escaped = HttpResponse(html.escape(name), content_type="text/html")
+    rendered = Template("<p>{{ user }}</p>").render(Context({"user": name}))
+    return plain, escaped, rendered
+"""
+    safe_findings = _scan_python(safe_code)
+    assert [f for f in safe_findings if f.cwe_id == "CWE-79"] == []
+
+    unsafe_code = """
+from django.http import HttpResponse
+from django.template import Context, Template
+
+def unsafe_response(request, name: str):
+    return HttpResponse(f"<h1>{name}</h1>", content_type="text/html")
+
+def unsafe_template(request, bio: str):
+    tpl = Template(f"<div>{bio}</div>")
+    return tpl.render(Context({}))
+"""
+    unsafe_findings = _scan_python(unsafe_code)
+    cwe_79 = [f for f in unsafe_findings if f.cwe_id == "CWE-79"]
+    assert len(cwe_79) >= 1
+
+
+def test_python_ssrf_validated_vs_raw():
+    safe_code = """
+from urllib.parse import urlparse
+import requests
+
+ALLOWED_HOSTS = {"api.example.com"}
+
+def fetch_safe(target_url: str):
+    parsed = urlparse(target_url)
+    if parsed.hostname not in ALLOWED_HOSTS:
+        raise ValueError("blocked")
+    return requests.get(target_url, timeout=5)
+"""
+    safe_findings = _scan_python(safe_code)
+    assert [f for f in safe_findings if f.cwe_id == "CWE-918"] == []
+
+    unsafe_code = """
+import requests
+
+def fetch_unsafe(raw_url: str):
+    return requests.get(raw_url, timeout=5)
+"""
+    unsafe_findings = _scan_python(unsafe_code)
+    cwe_918 = [f for f in unsafe_findings if f.cwe_id == "CWE-918"]
+    assert len(cwe_918) == 1
+    assert cwe_918[0].line_number == 5
+
+
+

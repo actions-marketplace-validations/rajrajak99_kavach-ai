@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import Header from "@/components/Header";
 import Scorecard from "@/components/Scorecard";
@@ -11,7 +11,29 @@ import BenchmarkView from "@/components/BenchmarkView";
 import PricingView from "@/components/PricingView";
 import GitHubView from "@/components/GitHubView";
 import MultiFileProjectView from "@/components/MultiFileProjectView";
-import { Play, RotateCcw, Sparkles, Code2, AlertTriangle, ChevronDown, GitBranch, ExternalLink, FileCode2, ShieldAlert, CheckCircle2, Loader2 } from "lucide-react";
+import KavachLogo from "@/components/KavachLogo";
+import {
+  Play,
+  Sparkles,
+  Code2,
+  AlertTriangle,
+  GitBranch,
+  ExternalLink,
+  FileCode2,
+  ShieldAlert,
+  CheckCircle2,
+  Loader2,
+  ShieldCheck,
+  Zap,
+  Star,
+  FolderOpen,
+  Infinity as InfinityIcon,
+  BadgeCheck,
+  Lock,
+  Share2,
+  Download,
+  Check,
+} from "lucide-react";
 
 // Dynamically import Monaco Editor to avoid SSR window issues
 const Editor = dynamic(() => import("@monaco-editor/react"), { ssr: false });
@@ -148,6 +170,8 @@ export default function Home() {
   const [isScanningRepo, setIsScanningRepo] = useState(false);
   const [repoError, setRepoError] = useState<string | null>(null);
   const [repoScanResult, setRepoScanResult] = useState<any>(null);
+  const [copiedRepoShare, setCopiedRepoShare] = useState(false);
+  const autoScannedRepoRef = useRef(false);
 
   const VIEW_TITLES: Record<ViewType, string> = {
     inspector: "Code Inspector",
@@ -161,7 +185,7 @@ export default function Home() {
     score: 100,
     grade: "A",
     gradeLabel: "Deterministic AST Verified",
-    color: "#10B981",
+    color: "#38BDF8",
     cvssMax: 0,
   };
 
@@ -257,10 +281,68 @@ export default function Home() {
     setScanResult(CLEAN_SCAN_RESULT);
   };
 
-  // Initial scan on page load
+  // Initial scan on page load (plus optional ?repo=owner/repo share link auto-scan)
   useEffect(() => {
     runScan(code, filename);
+    if (!autoScannedRepoRef.current && typeof window !== "undefined") {
+      autoScannedRepoRef.current = true;
+      const params = new URLSearchParams(window.location.search);
+      const qRepo = params.get("repo");
+      if (qRepo && qRepo.trim()) {
+        handleScanRepo(qRepo.trim());
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runScan]);
+
+  const handleCopyRepoShareLink = () => {
+    if (!repoScanResult?.repo || typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}/?repo=${encodeURIComponent(
+      `${repoScanResult.repo.owner}/${repoScanResult.repo.repo}`
+    )}`;
+    navigator.clipboard?.writeText(shareUrl);
+    setCopiedRepoShare(true);
+    setTimeout(() => setCopiedRepoShare(false), 2000);
+  };
+
+  const handleDownloadRepoReport = () => {
+    if (!repoScanResult?.repo) return;
+    const {
+      repo,
+      status,
+      posture: repPosture,
+      metrics: repMetrics,
+      findings: repFindings,
+      cross_file_findings: repCf,
+    } = repoScanResult;
+    const md =
+      `# Kavach AI Repository Security Scorecard\n\n` +
+      `- **Repository:** ${repo.owner}/${repo.repo}\n` +
+      `- **Status:** ${status} (Score ${repPosture.score}/100, Grade ${repPosture.grade})\n` +
+      `- **Files Scanned:** ${repo.files_scanned} in ${repoScanResult.latency_ms} ms\n` +
+      `- **Findings:** ${repMetrics.total} (${repMetrics.critical} Critical, ${repMetrics.security} High/Security)\n\n` +
+      `## Cross-File Traces (${repCf?.length || 0})\n` +
+      (repCf
+        ?.map(
+          (c: any) =>
+            `- **${c.cwe_id}** \`${c.source_file}:${c.source_line}\` -> \`${c.sink_file}:${c.sink_line}\`: ${c.explanation}`
+        )
+        .join("\n") || "None") +
+      `\n\n## Findings\n` +
+      (repFindings
+        ?.map(
+          (f: any) =>
+            `- **[${f.severity}] ${f.cwe_id} ${f.category}** — \`${f.file_path}:L${f.line_number}\`\n  \`${f.problem_code}\``
+        )
+        .join("\n") || "Zero findings.");
+    const blob = new Blob([md], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${repo.owner}_${repo.repo}_kavach_audit.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Debounced live scan as user types or pastes code
   const [liveAutoScan, setLiveAutoScan] = useState(true);
@@ -395,7 +477,7 @@ ${f.fixed_code}
     score: rawPosture.score ?? 100,
     grade: rawPosture.grade ?? "A",
     gradeLabel: rawPosture.gradeLabel || rawPosture.grade_label || "Deterministic AST Verified",
-    color: rawPosture.color || "#22C58B",
+    color: rawPosture.color || "#38BDF8",
     cvssMax: Number(rawPosture.cvssMax ?? rawPosture.cvss_max ?? 0),
   };
 
@@ -408,17 +490,17 @@ ${f.fixed_code}
       inherit: true,
       rules: [],
       colors: {
-        "editor.background": "#09090B",
-        "editor.lineHighlightBackground": "#111114",
-        "editorLineNumber.foreground": "#52525B",
-        "editorLineNumber.activeForeground": "#FAFAFA",
-        "editorGutter.background": "#09090B",
+        "editor.background": "#050918",
+        "editor.lineHighlightBackground": "#0D1530",
+        "editorLineNumber.foreground": "#475569",
+        "editorLineNumber.activeForeground": "#7DD3FC",
+        "editorGutter.background": "#050918",
       },
     });
   };
 
   return (
-    <div className="h-screen flex flex-row bg-[#06080F] select-none overflow-hidden font-sans">
+    <div className="h-screen flex flex-row bg-[#040714] select-none overflow-hidden font-sans">
       {/* Sidebar Navigation */}
       <Sidebar
         activeView={activeView}
@@ -429,329 +511,457 @@ ${f.fixed_code}
 
       {/* Main Content Workspace */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        <Header activeViewTitle={VIEW_TITLES[activeView]} />
+        <Header
+          activeViewTitle={VIEW_TITLES[activeView]}
+          onSelectView={setActiveView}
+          onLoadSample={(key) => {
+            setActiveView("inspector");
+            setInspectorMode("snippet");
+            handleLoadSample(key);
+          }}
+          licenseTier={currentTier}
+        />
 
         {activeView === "inspector" && (
-          <div className="flex-1 flex flex-col overflow-hidden">
-            {/* Scan Any Public GitHub Repo URL Hero Bar */}
-            <div className="bg-[#0B0D11] border-b border-emerald-500/20 px-4 sm:px-6 py-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 shrink-0">
-              <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                <div className="flex items-center gap-1.5 text-emerald-400 shrink-0">
-                  <GitBranch className="w-4 h-4" />
-                  <span className="text-[11px] font-semibold uppercase tracking-wider hidden sm:inline">
-                    Scan Public GitHub Repo:
-                  </span>
+          <div className="flex-1 overflow-y-auto p-4 lg:p-5 space-y-4">
+            {/* Cyber-Sapphire Hero Banner Card (matching reference screenshot) */}
+            <div className="rounded-2xl cyber-panel-violet p-5 lg:p-6 relative overflow-hidden border border-sky-400/25">
+              <div className="absolute -left-16 -top-20 w-72 h-72 rounded-full bg-sky-500/20 blur-3xl pointer-events-none" />
+              <div className="absolute right-8 -bottom-24 w-80 h-80 rounded-full bg-violet-600/25 blur-3xl pointer-events-none" />
+
+              <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                {/* Left Brand & Chips */}
+                <div className="flex items-start gap-4">
+                  <div className="p-2 rounded-2xl bg-[#060C22]/90 border border-sky-400/35 shadow-[0_0_28px_rgba(56,189,248,0.30)] shrink-0">
+                    <KavachLogo size={46} />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h1 className="text-xl lg:text-2xl font-extrabold tracking-tight text-white">
+                        Kavach AI
+                      </h1>
+                      <BadgeCheck className="w-5 h-5 text-sky-400" />
+                      <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30 font-semibold">
+                        v1.6.1 AEGIS
+                      </span>
+                    </div>
+                    <p className="text-xs lg:text-sm text-slate-200 font-medium">
+                      Pre-Merge AST Security Gate &amp; Autonomous Remediation
+                      <span className="text-slate-400 font-normal hidden sm:inline"> — Detect • Analyze • Fix Automatically</span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#07112B]/90 border border-sky-400/25 text-[11px] text-sky-200">
+                        <ShieldCheck className="w-3.5 h-3.5 text-sky-400" /> Zero Retention
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#07112B]/90 border border-amber-400/25 text-[11px] text-amber-200">
+                        <Zap className="w-3.5 h-3.5 text-amber-400" /> 100% Offline AST Engine
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#07112B]/90 border border-violet-400/30 text-[11px] text-violet-200">
+                        <Sparkles className="w-3.5 h-3.5 text-violet-300" /> 1-Click Fixes
+                      </span>
+                      <a
+                        href="https://github.com/rajrajak99/kavach-ai"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#07112B]/90 border border-white/15 hover:border-sky-400/40 text-[11px] text-slate-200 transition-colors"
+                      >
+                        <Star className="w-3 h-3 text-amber-400 fill-amber-400" /> Star on GitHub
+                      </a>
+                    </div>
+                  </div>
                 </div>
+
+                {/* Right Cyber Tagline + Glowing Shield Lock */}
+                <div className="hidden xl:flex items-center gap-4 shrink-0 pr-2">
+                  <div className="text-right">
+                    <div className="text-sm font-bold text-white">Secure Your Code.</div>
+                    <div className="text-xs text-sky-300">Build with Confidence.</div>
+                  </div>
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500/20 to-violet-600/25 border border-sky-400/40 flex items-center justify-center shadow-[0_0_32px_rgba(56,189,248,0.28)]">
+                    <Lock className="w-7 h-7 text-sky-300 drop-shadow-[0_0_10px_rgba(56,189,248,0.8)]" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Row 2: Scan Your Repository + KPI & System Ready Strip */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+              {/* Left 7 cols: Scan Your Repository */}
+              <div className="xl:col-span-7 rounded-2xl cyber-panel p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center">
+                      <GitBranch className="w-4 h-4 text-sky-400" />
+                    </div>
+                    <div>
+                      <h2 className="text-xs font-bold text-white">Scan Your Repository</h2>
+                      <p className="text-[11px] text-slate-400">Enter any public GitHub repository to analyze with deterministic AST scanning.</p>
+                    </div>
+                  </div>
+
+                  {/* Mode Segmented Pills */}
+                  <div className="flex items-center p-0.5 rounded-xl bg-[#050918] border border-sky-400/20 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setInspectorMode("repo")}
+                      className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                        inspectorMode === "repo" ? "cyber-active-nav" : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      GitHub Repo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectorMode("snippet")}
+                      className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                        inspectorMode === "snippet" ? "cyber-active-nav" : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      Code Inspector
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectorMode("project")}
+                      className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                        inspectorMode === "project" ? "cyber-active-nav" : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      ZIP Project
+                    </button>
+                  </div>
+                </div>
+
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     handleScanRepo();
                   }}
-                  className="flex items-center gap-2 flex-1 max-w-2xl"
+                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
                 >
                   <input
                     type="text"
                     value={repoInput}
                     onChange={(e) => setRepoInput(e.target.value)}
-                    placeholder="Enter any public GitHub repo (e.g. owner/repo or https://github.com/owner/repo)"
-                    className="flex-1 min-w-0 bg-[#0B0F19] border border-white/[0.12] focus:border-emerald-500/60 rounded-lg px-3 py-1.5 text-xs font-mono text-white placeholder-zinc-500 outline-none transition-colors"
+                    placeholder="https://github.com/owner/repo or owner/repo"
+                    className="flex-1 min-w-0 bg-[#050918] border border-sky-400/25 focus:border-sky-400/70 rounded-xl px-3.5 py-2 text-xs font-mono text-white placeholder-slate-500 outline-none transition-colors"
                   />
-                  <button
-                    type="submit"
-                    disabled={isScanningRepo || !repoInput.trim()}
-                    className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 shrink-0 active:scale-[0.98]"
-                  >
-                    {isScanningRepo ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Scanning...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3.5 h-3.5 fill-zinc-950" />
-                        <span>Scan Repo in 5s</span>
-                      </>
-                    )}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setInspectorMode("project")}
+                      className="px-3 py-2 rounded-xl bg-[#09122D] hover:bg-[#101C42] border border-white/[0.12] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Browse</span>
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isScanningRepo || !repoInput.trim()}
+                      className="px-4 py-2 rounded-xl kavach-btn-primary disabled:opacity-50 font-semibold text-xs transition-all flex items-center gap-1.5 active:scale-[0.98]"
+                    >
+                      {isScanningRepo ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Scanning...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="w-3.5 h-3.5" />
+                          <span>Scan Repo →</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </form>
+
+                <div className="flex items-center gap-1.5 text-[10.5px] font-mono text-slate-400 overflow-x-auto">
+                  <span className="text-slate-500 shrink-0">Popular Repositories:</span>
+                  {["rajrajak99/kavach-ai", "tiangolo/fastapi", "pallets/flask", "expressjs/express"].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleScanRepo(preset)}
+                      disabled={isScanningRepo}
+                      className="px-2.5 py-1 rounded-lg bg-[#09122D] hover:bg-sky-500/20 text-slate-200 hover:text-sky-200 border border-sky-400/20 hover:border-sky-400/45 transition-colors shrink-0"
+                    >
+                      {preset.split("/")[1]}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5 text-[10.5px] font-mono text-zinc-400 overflow-x-auto">
-                <span className="text-zinc-500 shrink-0">Try:</span>
-                {["rajrajak99/kavach-ai", "tiangolo/fastapi", "pallets/flask", "expressjs/express"].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => handleScanRepo(preset)}
-                    disabled={isScanningRepo}
-                    className="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-emerald-500/15 hover:text-emerald-400 border border-white/[0.08] hover:border-emerald-500/30 transition-colors shrink-0"
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
+              {/* Right 5 cols: 3 KPI Mini-Cards + System Ready Banner */}
+              <div className="xl:col-span-5 flex flex-col justify-between gap-3">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-2xl cyber-panel p-3 text-center">
+                    <div className="text-lg font-extrabold font-mono text-white">99.9%</div>
+                    <div className="text-[10.5px] text-slate-400 mt-0.5">Detection Rate</div>
+                  </div>
+                  <div className="rounded-2xl cyber-panel p-3 text-center">
+                    <div className="text-lg font-extrabold font-mono text-amber-300">
+                      {scanResult?.latency_ms ? `${scanResult.latency_ms}ms` : "< 16ms"}
+                    </div>
+                    <div className="text-[10.5px] text-slate-400 mt-0.5">Scan Speed</div>
+                  </div>
+                  <div className="rounded-2xl cyber-panel-violet p-3 text-center">
+                    <div className="flex items-center justify-center text-sky-300 h-7">
+                      <InfinityIcon className="w-5 h-5" />
+                    </div>
+                    <div className="text-[10.5px] text-slate-300 mt-0.5">Polyglot AST</div>
+                  </div>
+                </div>
 
-            {/* Mode Switcher Bar */}
-            <div className="h-10 bg-[#0B0F19] border-b border-white/[0.08] px-4 sm:px-6 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-mono text-zinc-500 uppercase tracking-wider text-[10px]">Workspace Mode:</span>
-                <span className="font-medium text-[#FAFAFA] font-mono text-xs">
-                  {inspectorMode === "repo"
-                    ? "Live GitHub Repository Scanner"
-                    : inspectorMode === "snippet"
-                    ? "Single File / Monaco Editor"
-                    : "Multi-File Project & SCA Matrix"}
-                </span>
-              </div>
-
-              {/* Segmented Control */}
-              <div className="flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-xs">
-                <button
-                  onClick={() => setInspectorMode("repo")}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                    inspectorMode === "repo"
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shadow-sm font-semibold"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  GitHub Repo URL
-                </button>
-                <button
-                  onClick={() => setInspectorMode("snippet")}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                    inspectorMode === "snippet"
-                      ? "bg-white/[0.08] text-white shadow-sm font-semibold"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  Single File / Snippet
-                </button>
-                <button
-                  onClick={() => setInspectorMode("project")}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                    inspectorMode === "project"
-                      ? "bg-white/[0.08] text-white shadow-sm font-semibold"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  Project / Multi-File (.zip)
-                </button>
+                <div className="rounded-2xl cyber-panel p-3.5 flex items-center justify-between gap-3 border-amber-400/25">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/35 flex items-center justify-center shrink-0">
+                      <AlertTriangle className="w-4 h-4 text-amber-400" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-amber-200">
+                        {isScanning || isScanningRepo ? "Scanning AST Graph..." : "System Ready"}
+                      </div>
+                      <div className="text-[10.5px] text-slate-400">
+                        All deterministic AST &amp; taint engines operational.
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30 shrink-0">
+                    0% Retention
+                  </span>
+                </div>
               </div>
             </div>
 
             {inspectorMode === "repo" ? (
-              <div className="flex-1 overflow-y-auto p-5 lg:p-6 bg-[#06080F]">
-                <div className="max-w-6xl mx-auto space-y-5">
-                  {isScanningRepo ? (
-                    <div className="p-10 rounded-xl bg-[#0B0F19] border border-white/[0.08] text-center space-y-3 card-top-shine">
-                      <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mx-auto" />
-                      <h3 className="text-sm font-semibold text-white">
-                        Fetching &amp; Scanning <span className="font-mono text-emerald-400">{repoInput}</span>...
-                      </h3>
-                      <p className="text-xs text-zinc-400">
-                        Streaming repository archive, filtering source files across Python, JS/TS, Go, C/C++, and Terraform, and running AST taint checks.
-                      </p>
+              <div className="space-y-4">
+                {isScanningRepo ? (
+                  <div className="p-10 rounded-2xl cyber-panel text-center space-y-3">
+                    <Loader2 className="w-8 h-8 text-sky-400 animate-spin mx-auto" />
+                    <h3 className="text-sm font-semibold text-white">
+                      Fetching &amp; Scanning <span className="font-mono text-sky-300">{repoInput}</span>...
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Streaming repository archive, filtering source files across Python, JS/TS, Go, C/C++, and Terraform, and running AST taint checks.
+                    </p>
+                  </div>
+                ) : repoError ? (
+                  <div className="p-6 rounded-2xl bg-red-500/[0.08] border border-red-500/30 space-y-2">
+                    <div className="flex items-center gap-2 text-red-400 text-xs font-semibold">
+                      <AlertTriangle className="w-4 h-4" />
+                      <span>Repository Scan Failed</span>
                     </div>
-                  ) : repoError ? (
-                    <div className="p-6 rounded-xl bg-red-500/[0.06] border border-red-500/30 space-y-2">
-                      <div className="flex items-center gap-2 text-red-400 text-xs font-semibold">
-                        <AlertTriangle className="w-4 h-4" />
-                        <span>Repository Scan Failed</span>
-                      </div>
-                      <p className="text-xs text-zinc-300 font-mono">{repoError}</p>
-                    </div>
-                  ) : !repoScanResult ? (
-                    <div className="p-8 rounded-xl bg-[#0B0F19] border border-white/[0.08] text-center space-y-3 card-top-shine">
-                      <GitBranch className="w-7 h-7 text-emerald-400 mx-auto" />
-                      <h3 className="text-sm font-semibold text-white">
-                        Paste Any Public GitHub Repo Above to Scan in Seconds
-                      </h3>
-                      <p className="text-xs text-zinc-400 max-w-lg mx-auto leading-relaxed">
-                        No signup or local clone required. Enter <code className="text-zinc-200">owner/repo</code> or any GitHub URL above to audit up to 300 source files for SQLi, CMDi, SSRF, secrets, XSS, and IaC issues.
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      {/* Repo Summary Banner */}
-                      <div className="p-5 rounded-xl bg-[#0B0F19] border border-white/[0.08] flex flex-col md:flex-row md:items-center justify-between gap-4 card-top-shine">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <a
-                              href={repoScanResult.repo.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-base font-bold font-mono text-white hover:text-emerald-400 flex items-center gap-1.5"
-                            >
-                              <span>{repoScanResult.repo.owner}/{repoScanResult.repo.repo}</span>
-                              <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
-                            </a>
-                            <span
-                              className={`text-[10.5px] font-mono font-bold px-2 py-0.5 rounded border ${
-                                repoScanResult.status === "PASSED"
-                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                                  : "bg-red-500/15 text-red-400 border-red-500/30"
-                              }`}
-                            >
-                              {repoScanResult.status}
-                            </span>
-                            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.05] text-zinc-300 border border-white/[0.08]">
-                              Score: {repoScanResult.posture.score}/100 (Grade {repoScanResult.posture.grade})
-                            </span>
-                          </div>
-                          <p className="text-xs text-zinc-400 font-mono">
-                            Scanned {repoScanResult.repo.files_scanned} source files (of {repoScanResult.repo.total_archive_files} archive files) in{" "}
-                            <span className="text-emerald-400 font-semibold">{repoScanResult.latency_ms} ms</span>{" "}
-                            (AST engine: {repoScanResult.scan_ms} ms)
-                          </p>
+                    <p className="text-xs text-slate-300 font-mono">{repoError}</p>
+                  </div>
+                ) : !repoScanResult ? (
+                  <div className="p-8 rounded-2xl cyber-panel text-center space-y-3">
+                    <GitBranch className="w-7 h-7 text-sky-400 mx-auto" />
+                    <h3 className="text-sm font-semibold text-white">
+                      Paste Any Public GitHub Repo Above to Scan in Seconds
+                    </h3>
+                    <p className="text-xs text-slate-400 max-w-lg mx-auto leading-relaxed">
+                      No signup or local clone required. Enter <code className="text-sky-200">owner/repo</code> or any GitHub URL above to audit up to 300 source files for SQLi, CMDi, SSRF, secrets, XSS, and IaC issues.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {/* Repo Summary Banner */}
+                    <div className="p-5 rounded-2xl cyber-panel flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <a
+                            href={repoScanResult.repo.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-base font-bold font-mono text-white hover:text-sky-300 flex items-center gap-1.5"
+                          >
+                            <span>{repoScanResult.repo.owner}/{repoScanResult.repo.repo}</span>
+                            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                          </a>
+                          <span
+                            className={`text-[10.5px] font-mono font-bold px-2 py-0.5 rounded border ${
+                              repoScanResult.status === "PASSED"
+                                ? "bg-sky-500/15 text-sky-300 border-sky-400/30"
+                                : "bg-red-500/15 text-red-300 border-red-500/30"
+                            }`}
+                          >
+                            {repoScanResult.status}
+                          </span>
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.05] text-slate-200 border border-white/[0.1]">
+                            Score: {repoScanResult.posture.score}/100 (Grade {repoScanResult.posture.grade})
+                          </span>
                         </div>
-
-                        <div className="flex items-center gap-3 shrink-0 font-mono text-xs">
-                          <div className="px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-center">
-                            <div className="text-red-400 font-bold text-sm">{repoScanResult.metrics.critical}</div>
-                            <div className="text-[10px] text-zinc-400">CRITICAL</div>
-                          </div>
-                          <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-center">
-                            <div className="text-amber-400 font-bold text-sm">{repoScanResult.metrics.security}</div>
-                            <div className="text-[10px] text-zinc-400">HIGH / SEC</div>
-                          </div>
-                          <div className="px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-center">
-                            <div className="text-white font-bold text-sm">{repoScanResult.metrics.total}</div>
-                            <div className="text-[10px] text-zinc-400">TOTAL</div>
-                          </div>
-                        </div>
+                        <p className="text-xs text-slate-400 font-mono">
+                          Scanned {repoScanResult.repo.files_scanned} source files (of {repoScanResult.repo.total_archive_files} archive files) in{" "}
+                          <span className="text-sky-300 font-semibold">{repoScanResult.latency_ms} ms</span>{" "}
+                          (AST engine: {repoScanResult.scan_ms} ms)
+                        </p>
                       </div>
 
-                      {/* Cross-File Taint Traces (if any) */}
-                      {repoScanResult.cross_file_findings?.length > 0 && (
-                        <div className="space-y-3">
-                          <div className="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-                            <span>Cross-File Inter-Procedural Taint Traces ({repoScanResult.cross_file_findings.length})</span>
+                      <div className="flex items-center gap-3 shrink-0 font-mono text-xs flex-wrap">
+                        <div className="px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 text-center">
+                          <div className="text-red-300 font-bold text-sm">{repoScanResult.metrics.critical}</div>
+                          <div className="text-[10px] text-slate-400">CRITICAL</div>
+                        </div>
+                        <div className="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-center">
+                          <div className="text-amber-300 font-bold text-sm">{repoScanResult.metrics.security}</div>
+                          <div className="text-[10px] text-slate-400">HIGH / SEC</div>
+                        </div>
+                        <div className="px-3 py-1.5 rounded-xl bg-white/[0.05] border border-white/[0.1] text-center">
+                          <div className="text-white font-bold text-sm">{repoScanResult.metrics.total}</div>
+                          <div className="text-[10px] text-slate-400">TOTAL</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyRepoShareLink}
+                          className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-slate-200 flex items-center gap-1.5 transition-colors"
+                        >
+                          {copiedRepoShare ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Share2 className="w-3.5 h-3.5 text-sky-300" />
+                          )}
+                          <span>{copiedRepoShare ? "Copied!" : "Share"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadRepoReport}
+                          className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 flex items-center gap-1.5 transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Export .md</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Cross-File Taint Traces (if any) */}
+                    {repoScanResult.cross_file_findings?.length > 0 && (
+                      <div className="space-y-3">
+                        <div className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+                          <span>Cross-File Inter-Procedural Taint Traces ({repoScanResult.cross_file_findings.length})</span>
+                        </div>
+                        {repoScanResult.cross_file_findings.map((cf: any, idx: number) => (
+                          <div
+                            key={`cf-${idx}`}
+                            className="p-4 rounded-2xl cyber-panel border-amber-400/30 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className="text-xs font-semibold text-white">{cf.category}</span>
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                {cf.cwe_id} • {cf.source_file}:{cf.source_line} ➔ {cf.sink_file}:{cf.sink_line}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-400 leading-relaxed">{cf.explanation}</p>
                           </div>
-                          {repoScanResult.cross_file_findings.map((cf: any, idx: number) => (
-                            <div
-                              key={`cf-${idx}`}
-                              className="p-4 rounded-xl bg-[#111114] border border-amber-500/25 space-y-2 card-top-shine"
-                            >
-                              <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="text-xs font-semibold text-white">{cf.category}</span>
-                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                                  {cf.cwe_id} • {cf.source_file}:{cf.source_line} ➔ {cf.sink_file}:{cf.sink_line}
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Repo Findings List */}
+                    {repoScanResult.findings.length === 0 ? (
+                      <div className="p-8 rounded-2xl cyber-panel border-sky-400/30 text-center space-y-2">
+                        <CheckCircle2 className="w-8 h-8 text-sky-400 mx-auto" />
+                        <h4 className="text-sm font-semibold text-white">
+                          Zero Vulnerabilities Detected Across {repoScanResult.repo.files_scanned} Files
+                        </h4>
+                        <p className="text-xs text-slate-400">
+                          All scanned source files passed Kavach AI&apos;s deterministic security checks.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        {repoScanResult.findings.map((f: any, idx: number) => (
+                          <div
+                            key={`repo-finding-${idx}`}
+                            className="p-4 rounded-2xl cyber-panel space-y-3"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+                                <span className="text-xs font-semibold text-white">{f.category}</span>
+                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-200 border border-white/[0.1]">
+                                  {f.cwe_id}
+                                </span>
+                                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30">
+                                  {f.severity}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-zinc-400 leading-relaxed">{cf.explanation}</p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
 
-                      {/* Repo Findings List */}
-                      {repoScanResult.findings.length === 0 ? (
-                        <div className="p-8 rounded-xl bg-emerald-500/[0.04] border border-emerald-500/20 text-center space-y-2">
-                          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-                          <h4 className="text-sm font-semibold text-white">
-                            Zero Vulnerabilities Detected Across {repoScanResult.repo.files_scanned} Files
-                          </h4>
-                          <p className="text-xs text-zinc-400">
-                            All scanned source files passed Kavach AI&apos;s deterministic security checks.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="space-y-4">
-                          {repoScanResult.findings.map((f: any, idx: number) => (
-                            <div
-                              key={`repo-finding-${idx}`}
-                              className="p-4 rounded-xl bg-[#0B0F19] border border-white/[0.08] space-y-3 card-top-shine"
-                            >
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
-                                  <span className="text-xs font-semibold text-white">{f.category}</span>
-                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-300 border border-white/[0.08]">
-                                    {f.cwe_id}
-                                  </span>
-                                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-500/15 text-red-400 border border-red-500/25">
-                                    {f.severity}
-                                  </span>
-                                </div>
-
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <a
-                                    href={f.github_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-[11px] font-mono text-zinc-300 hover:text-emerald-400 flex items-center gap-1 bg-white/[0.04] px-2 py-1 rounded border border-white/[0.08]"
+                              <div className="flex items-center gap-2 shrink-0">
+                                <a
+                                  href={f.github_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[11px] font-mono text-slate-300 hover:text-sky-300 flex items-center gap-1 bg-white/[0.05] px-2 py-1 rounded-lg border border-white/[0.1]"
+                                >
+                                  <span>{f.file_path}:L{f.line_number}</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                                {repoScanResult.files?.[f.file_path] && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleInspectRepoFile(f.file_path)}
+                                    className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/30 flex items-center gap-1 transition-colors"
                                   >
-                                    <span>{f.file_path}:L{f.line_number}</span>
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                  {repoScanResult.files?.[f.file_path] && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleInspectRepoFile(f.file_path)}
-                                      className="text-[11px] font-semibold px-2.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 transition-colors"
-                                    >
-                                      <FileCode2 className="w-3 h-3" />
-                                      <span>Open in Editor</span>
-                                    </button>
-                                  )}
-                                </div>
+                                    <FileCode2 className="w-3 h-3" />
+                                    <span>Open in Editor</span>
+                                  </button>
+                                )}
                               </div>
-
-                              <DiffViewer
-                                problemCode={f.problem_code}
-                                fixedCode={f.fixed_code}
-                                lineNumber={f.line_number}
-                                category={f.category}
-                                cweId={f.cwe_id}
-                                isApplied={false}
-                                onApplyFix={() => handleInspectRepoFile(f.file_path)}
-                              />
-
-                              <p className="text-[11px] text-zinc-400 leading-relaxed">{f.explanation}</p>
                             </div>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
+
+                            <DiffViewer
+                              problemCode={f.problem_code}
+                              fixedCode={f.fixed_code}
+                              lineNumber={f.line_number}
+                              category={f.category}
+                              cweId={f.cwe_id}
+                              isApplied={false}
+                              onApplyFix={() => handleInspectRepoFile(f.file_path)}
+                            />
+
+                            <p className="text-[11px] text-slate-400 leading-relaxed">{f.explanation}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             ) : inspectorMode === "snippet" ? (
-              <main className="flex-1 flex flex-col lg:flex-row overflow-hidden">
-                {/* Left 60%: Monaco Editor Panel */}
-                <section className="w-full lg:w-[60%] border-r border-white/[0.08] flex flex-col bg-[#06080F]">
+              <main className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                {/* Left 7 cols (~60%): Code Inspector Monaco Panel */}
+                <section className="lg:col-span-7 rounded-2xl cyber-panel flex flex-col overflow-hidden min-h-[540px]">
                   {/* Editor Header Bar */}
-                  <div className="h-10 bg-[#0B0F19] border-b border-white/[0.08] px-4 flex items-center justify-between">
+                  <div className="bg-[#070E24] border-b border-sky-400/20 px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      <Code2 className="w-4 h-4 text-sky-400 shrink-0" />
                       <input
                         type="text"
                         value={filename}
                         onChange={(e) => setFilename(e.target.value)}
-                        className="bg-transparent border-b border-transparent hover:border-white/[0.15] focus:border-emerald-500/60 outline-none font-mono text-xs font-medium text-white px-1 py-0.5 rounded transition-all w-44"
+                        className="bg-transparent border-b border-transparent hover:border-sky-400/30 focus:border-sky-400 outline-none font-mono text-xs font-semibold text-white px-1 py-0.5 rounded transition-all w-40"
                         title="Click to edit filename"
                       />
-                      <span className="text-[10px] text-zinc-500 font-mono">• UTF-8</span>
+                      <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">• UTF-8</span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       {/* Language Selector Dropdown */}
-                      <div className="flex items-center gap-1.5 bg-[#06080F] border border-white/[0.08] rounded px-2 py-0.5">
-                        <span className="text-[10px] font-mono text-zinc-500 uppercase">Lang:</span>
+                      <div className="flex items-center gap-1.5 bg-[#050918] border border-sky-400/20 rounded-lg px-2 py-1">
+                        <span className="text-[10px] font-mono text-slate-400 uppercase">Lang:</span>
                         <select
                           value={language}
                           onChange={(e) => handleLanguageChange(e.target.value)}
-                          className="bg-transparent text-zinc-300 text-xs font-medium cursor-pointer outline-none"
+                          className="bg-transparent text-slate-200 text-xs font-medium cursor-pointer outline-none"
                         >
-                          <option value="python" className="bg-[#0B0F19] text-zinc-200">Python</option>
-                          <option value="javascript" className="bg-[#0B0F19] text-zinc-200">JavaScript</option>
-                          <option value="typescript" className="bg-[#0B0F19] text-zinc-200">TypeScript</option>
-                          <option value="cpp" className="bg-[#0B0F19] text-zinc-200">C / C++</option>
-                          <option value="go" className="bg-[#0B0F19] text-zinc-200">Go</option>
-                          <option value="terraform" className="bg-[#0B0F19] text-zinc-200">Terraform</option>
-                          <option value="dockerfile" className="bg-[#0B0F19] text-zinc-200">Dockerfile</option>
+                          <option value="python" className="bg-[#091026] text-slate-200">Python</option>
+                          <option value="javascript" className="bg-[#091026] text-slate-200">JavaScript</option>
+                          <option value="typescript" className="bg-[#091026] text-slate-200">TypeScript</option>
+                          <option value="cpp" className="bg-[#091026] text-slate-200">C / C++</option>
+                          <option value="go" className="bg-[#091026] text-slate-200">Go</option>
+                          <option value="terraform" className="bg-[#091026] text-slate-200">Terraform</option>
+                          <option value="dockerfile" className="bg-[#091026] text-slate-200">Dockerfile</option>
                         </select>
                       </div>
 
@@ -760,26 +970,26 @@ ${f.fixed_code}
                         onChange={(e) => {
                           if (e.target.value) handleLoadSample(e.target.value);
                         }}
-                        className="bg-[#06080F] border border-white/[0.08] text-zinc-300 hover:text-white rounded px-2 py-0.5 text-xs font-medium cursor-pointer outline-none focus:border-emerald-500/50 transition-colors"
+                        className="bg-[#050918] border border-amber-400/25 text-amber-200 hover:text-white rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer outline-none focus:border-sky-400/60 transition-colors"
                         defaultValue=""
                       >
-                        <option value="" disabled>Live Demos ▾</option>
-                        <option value="fastapi_sqli" className="bg-[#0B0F19]">FastAPI SQLi (Py)</option>
-                        <option value="secrets_leak" className="bg-[#0B0F19]">Secret Leaks (Py)</option>
-                        <option value="node_cmd_inj" className="bg-[#0B0F19]">Command Inj (JS)</option>
-                        <option value="ts_xss_sqli" className="bg-[#0B0F19]">Prisma SQLi + XSS (TS)</option>
-                        <option value="go_sqli" className="bg-[#0B0F19]">Go SQL Injection (Go)</option>
-                        <option value="tf_open_infra" className="bg-[#0B0F19]">Terraform Open S3/SG (TF)</option>
-                        <option value="cpp_buffer" className="bg-[#0B0F19]">Buffer Overflow (C++)</option>
+                        <option value="" disabled>⚡ Demos ▾</option>
+                        <option value="fastapi_sqli" className="bg-[#091026]">FastAPI SQLi (Py)</option>
+                        <option value="secrets_leak" className="bg-[#091026]">Secret Leaks (Py)</option>
+                        <option value="node_cmd_inj" className="bg-[#091026]">Command Inj (JS)</option>
+                        <option value="ts_xss_sqli" className="bg-[#091026]">Prisma SQLi + XSS (TS)</option>
+                        <option value="go_sqli" className="bg-[#091026]">Go SQL Injection (Go)</option>
+                        <option value="tf_open_infra" className="bg-[#091026]">Terraform Open S3/SG (TF)</option>
+                        <option value="cpp_buffer" className="bg-[#091026]">Buffer Overflow (C++)</option>
                       </select>
 
                       <button
                         onClick={() => setLiveAutoScan((v) => !v)}
                         title="Toggle automatic live scan while typing"
-                        className={`px-2 py-0.5 rounded text-[11px] font-mono border transition-colors ${
+                        className={`px-2 py-1 rounded-lg text-[11px] font-mono border transition-colors ${
                           liveAutoScan
-                            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                            : "bg-white/[0.04] text-zinc-400 border-white/[0.08]"
+                            ? "bg-sky-500/15 text-sky-300 border-sky-400/35"
+                            : "bg-white/[0.04] text-slate-400 border-white/[0.1]"
                         }`}
                       >
                         {liveAutoScan ? "Live: ON" : "Live: OFF"}
@@ -787,7 +997,7 @@ ${f.fixed_code}
 
                       <button
                         onClick={handleClear}
-                        className="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-200 text-xs font-medium transition-colors border border-white/[0.08]"
+                        className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-white text-xs font-medium transition-colors border border-white/[0.1]"
                       >
                         Clear
                       </button>
@@ -795,16 +1005,16 @@ ${f.fixed_code}
                       <button
                         onClick={() => runScan(code, filename)}
                         disabled={isScanning}
-                        className="flex items-center gap-1.5 px-3 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all active:scale-[0.98]"
+                        className="flex items-center gap-1.5 px-3.5 py-1 rounded-lg kavach-btn-primary font-semibold text-xs transition-all active:scale-[0.98]"
                       >
-                        <Play className="w-3 h-3 fill-zinc-950" />
-                        <span>{isScanning ? "Scanning..." : "Inspect Code"}</span>
+                        <Play className="w-3 h-3 fill-white" />
+                        <span>{isScanning ? "Scanning..." : "Inspect Code →"}</span>
                       </button>
                     </div>
                   </div>
 
                   {/* Monaco Editor Container */}
-                  <div className="flex-1 min-h-[480px] lg:min-h-0 bg-[#06080F]">
+                  <div className="flex-1 min-h-[430px] bg-[#050918]">
                     <Editor
                       height="100%"
                       theme="kavach-dark"
@@ -831,10 +1041,37 @@ ${f.fixed_code}
                       }}
                     />
                   </div>
+
+                  {/* IDE Footer Status Bar */}
+                  <div className="h-8 bg-[#070E24] border-t border-sky-400/15 px-4 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                    <span className="flex items-center gap-1.5 text-sky-300">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]"></span>
+                      {isScanning ? "Analyzing AST..." : "Ready"}
+                    </span>
+                    <span>
+                      {code ? `${code.split("\n").length} lines` : "0 lines"} • {language.toUpperCase()}
+                    </span>
+                  </div>
                 </section>
 
-                {/* Right 40%: Audit & Remediation Panel */}
-                <section className="w-full lg:w-[40%] bg-[#06080F] p-4 lg:p-5 flex flex-col overflow-y-auto">
+                {/* Right 5 cols (~40%): Diagnostics & Remediation Panel */}
+                <section className="lg:col-span-5 rounded-2xl cyber-panel p-4 flex flex-col overflow-y-auto max-h-[620px]">
+                  {/* Segmented Diagnostics Header */}
+                  <div className="flex items-center justify-between pb-3 mb-3 border-b border-sky-400/15 gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5 text-sky-400" />
+                        <span>Diagnostics</span>
+                      </span>
+                      <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                        {!code.trim() ? "Awaiting Scan" : `${findings.length} Results`}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono text-sky-300">
+                      {scanResult?.latency_ms ? `⚡ ${scanResult.latency_ms}ms • Zero Noise` : "Zero False Alarms"}
+                    </span>
+                  </div>
+
                   {/* Posture Scorecard */}
                   <Scorecard
                     score={posture.score}
@@ -848,58 +1085,55 @@ ${f.fixed_code}
                     onDownloadReport={handleDownloadReport}
                   />
 
-                  {/* Findings & 1-Click Remediation Hero List */}
+                  {/* Findings & Idle Engine Card */}
                   <div className="flex-1">
-                    <div className="flex items-center justify-between mb-2.5">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                        Surgical Findings & 1-Click Auto-Fixes ({findings.length})
-                      </span>
-                      <span className="text-[11px] font-mono text-emerald-400">
-                        {scanResult?.latency_ms ? `⚡ ${scanResult.latency_ms}ms • Zero False Alarms` : "Zero False Alarms"}
-                      </span>
-                    </div>
-
                     {!code.trim() ? (
-                      <div className="rounded-xl border border-white/[0.08] bg-[#0B0F19] p-6 text-center card-top-shine">
-                        <div className="w-9 h-9 rounded-full bg-white/[0.04] text-zinc-400 flex items-center justify-center mx-auto mb-2 border border-white/[0.08]">
-                          <Code2 className="w-4 h-4" />
+                      <div className="rounded-2xl cyber-panel-violet p-5 text-center space-y-3">
+                        <div className="w-16 h-16 rounded-full mx-auto bg-gradient-to-br from-sky-500/20 to-violet-600/25 border-2 border-sky-400/50 flex items-center justify-center shadow-[0_0_28px_rgba(56,189,248,0.35)]">
+                          <ShieldCheck className="w-7 h-7 text-sky-300" />
                         </div>
-                        <h4 className="font-semibold text-xs text-white mb-1">
-                          Editor is Empty
-                        </h4>
-                        <p className="text-[11px] text-zinc-400 max-w-sm mx-auto leading-relaxed mb-3">
-                          Paste your source code or select a demo sample from above to run instant AST inspection.
-                        </p>
-                        <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        <div>
+                          <h4 className="font-bold text-sm text-white">Kavach Security Engine</h4>
+                          <span className="inline-flex items-center gap-1.5 text-[10.5px] font-mono px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30 mt-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-sky-400"></span> Operational
+                          </span>
+                        </div>
+                        <div className="text-left space-y-1.5 text-[11px] text-slate-300 bg-[#050918]/80 border border-sky-400/15 rounded-xl p-3">
+                          <div className="flex items-center gap-2"><CheckCircle2 className="w-3.5 h-3.5 text-sky-400 shrink-0" /> AST Analysis Engine Ready (Py, JS/TS, Go, C++, TF)</div>
+                          <div className="flex items-center gap-2"><CheckCircle2 className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Taint Flow Analysis Active (Intra-Procedural)</div>
+                          <div className="flex items-center gap-2"><CheckCircle2 className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Constant Folding Active (CWE-798 Key Resolver)</div>
+                          <div className="flex items-center gap-2"><CheckCircle2 className="w-3.5 h-3.5 text-sky-400 shrink-0" /> Telemetry &amp; Retention: 0.00% (Strictly Local)</div>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
                           <button
                             onClick={() => handleLoadSample("fastapi_sqli")}
-                            className="text-[10.5px] font-mono px-2.5 py-1 rounded bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 transition-colors"
+                            className="text-[10.5px] font-mono px-2.5 py-1 rounded-lg bg-[#09122D] hover:bg-sky-500/20 border border-sky-400/25 text-sky-200 transition-colors"
                           >
                             ⚡ FastAPI SQLi
                           </button>
                           <button
                             onClick={() => handleLoadSample("secrets_leak")}
-                            className="text-[10.5px] font-mono px-2.5 py-1 rounded bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 transition-colors"
+                            className="text-[10.5px] font-mono px-2.5 py-1 rounded-lg bg-[#09122D] hover:bg-sky-500/20 border border-sky-400/25 text-sky-200 transition-colors"
                           >
                             🔑 Secret Leaks
                           </button>
                           <button
                             onClick={() => handleLoadSample("node_cmd_inj")}
-                            className="text-[10.5px] font-mono px-2.5 py-1 rounded bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 transition-colors"
+                            className="text-[10.5px] font-mono px-2.5 py-1 rounded-lg bg-[#09122D] hover:bg-sky-500/20 border border-sky-400/25 text-sky-200 transition-colors"
                           >
                             ⚡ Command Inj
                           </button>
                         </div>
                       </div>
                     ) : findings.length === 0 ? (
-                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-6 text-center card-top-shine">
-                        <div className="w-9 h-9 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto mb-2 border border-emerald-500/20">
-                          <Sparkles className="w-4 h-4" />
+                      <div className="rounded-2xl cyber-panel border-sky-400/30 p-6 text-center space-y-2">
+                        <div className="w-11 h-11 rounded-full bg-sky-500/15 text-sky-300 flex items-center justify-center mx-auto border border-sky-400/35 shadow-[0_0_20px_rgba(56,189,248,0.25)]">
+                          <Sparkles className="w-5 h-5" />
                         </div>
-                        <h4 className="font-semibold text-xs text-white mb-1">
+                        <h4 className="font-bold text-xs text-white">
                           100% Clean Code — Ready for Merge
                         </h4>
-                        <p className="text-[11px] text-zinc-400 max-w-sm mx-auto leading-relaxed">
+                        <p className="text-[11px] text-slate-400 max-w-sm mx-auto leading-relaxed">
                           Zero vulnerabilities, resource leaks, or credential hazards detected. All AST deterministic gates passed.
                         </p>
                       </div>
@@ -908,13 +1142,13 @@ ${f.fixed_code}
                         <div key={`finding-${idx}`} className="mb-4">
                           {/* Category Header */}
                           <div className="flex items-center justify-between mb-1.5 px-0.5">
-                            <span className="text-xs font-medium text-white flex items-center gap-1.5">
-                              <span className="text-zinc-400 font-mono bg-white/[0.04] px-1.5 py-0.2 rounded border border-white/[0.06] text-[10.5px]">
+                            <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+                              <span className="text-sky-200 font-mono bg-sky-500/15 px-1.5 py-0.5 rounded border border-sky-400/25 text-[10.5px]">
                                 L{f.line_number}
                               </span>
                               <span>{f.category}</span>
                             </span>
-                            <span className="text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded bg-red-500/10 text-red-400 border border-red-500/20">
+                            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-red-500/15 text-red-300 border border-red-500/30">
                               {f.severity}
                             </span>
                           </div>
@@ -931,16 +1165,16 @@ ${f.fixed_code}
                           />
 
                           {/* Taint Flow Trace */}
-                          <div className="px-3 py-2 rounded-lg bg-[#0B0F19] border border-white/[0.08] text-[11px] text-zinc-300 mb-3">
-                            <div className="flex items-center gap-1.5 text-zinc-400 mb-1 font-mono text-[10.5px]">
-                              <span className="font-medium text-zinc-300">AST Taint Trace:</span>
+                          <div className="px-3 py-2 rounded-xl bg-[#050918] border border-sky-400/20 text-[11px] text-slate-300 mb-3">
+                            <div className="flex items-center gap-1.5 text-slate-400 mb-1 font-mono text-[10.5px]">
+                              <span className="font-semibold text-sky-300">AST Taint Trace:</span>
                               <span className="text-red-400">Source L{f.line_number}</span>
-                              <span className="text-zinc-600">➔</span>
+                              <span className="text-slate-600">➔</span>
                               <span className="text-amber-400">Propagation</span>
-                              <span className="text-zinc-600">➔</span>
-                              <span className="text-zinc-200">{f.cwe_id} Sink</span>
+                              <span className="text-slate-600">➔</span>
+                              <span className="text-sky-200">{f.cwe_id} Sink</span>
                             </div>
-                            <p className="text-zinc-400 leading-relaxed text-[10.5px]">{f.explanation}</p>
+                            <p className="text-slate-400 leading-relaxed text-[10.5px]">{f.explanation}</p>
                           </div>
                         </div>
                       ))

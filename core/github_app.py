@@ -1,27 +1,72 @@
 """
 Kavach AI — Enterprise 1-Click GitHub Marketplace App Webhook Daemon
-Listens for pull_request and installation webhooks to guard 500+ organization repos
-automatically without requiring manual per-repo YAML configuration.
+Listens for pull_request and installation webhooks, verifies HMAC signatures,
+mints RS256 App JWTs / installation access tokens, fetches PR diffs via the
+GitHub REST API, posts inline ```suggestion review comments, and publishes
+Check Runs across organization repositories without per-repo YAML setup.
 """
 
-import os
-import time
-import json
-import hmac
+import base64
 import hashlib
+import hmac
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
-from typing import Dict, Any, Optional
+from typing import Any, Dict, List, Optional, Tuple
+
+
+BLOCKING_SEVERITIES = {"CRITICAL", "HIGH", "SECURITY"}
+_VALID_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def _b64url_encode(raw: bytes) -> str:
+    """Encodes bytes using URL-safe Base64 without trailing padding."""
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _format_suggestion_comment(finding: Any) -> str:
+    """Builds a GitHub PR review comment body with an inline suggestion block."""
+    severity = getattr(finding, "severity", "SECURITY")
+    category = getattr(finding, "category", "Security Vulnerability")
+    cwe_id = getattr(finding, "cwe_id", None) or "Security"
+    explanation = getattr(finding, "explanation", "")
+    suggestion = (getattr(finding, "github_suggestion_block", "") or "").strip()
+    if not suggestion:
+        fixed = (getattr(finding, "fixed_code", "") or "").strip()
+        if fixed:
+            suggestion = f"```suggestion\n{fixed}\n```"
+
+    parts = [f"**[Kavach AI | {severity}] {category} ({cwe_id})**"]
+    if explanation:
+        parts.append(explanation)
+    if suggestion:
+        parts.append(suggestion)
+    return "\n\n".join(parts)
+
 
 class GitHubAppDaemon:
     """
     Enterprise Webhook Daemon for Kavach AI GitHub App.
-    Signs RS256 JWTs and fetches installation access tokens.
+    Signs RS256 JWTs, exchanges installation tokens, fetches PR diffs,
+    posts inline suggestion comments, and creates GitHub Check Runs.
     """
 
-    def __init__(self, app_id: Optional[str] = None, private_key: Optional[str] = None, webhook_secret: Optional[str] = None):
+    def __init__(
+        self,
+        app_id: Optional[str] = None,
+        private_key: Optional[str] = None,
+        webhook_secret: Optional[str] = None,
+        api_base_url: Optional[str] = None,
+    ):
         self.app_id = app_id or os.getenv("KAVACH_GH_APP_ID", "")
-        self.private_key = private_key or os.getenv("KAVACH_GH_APP_PRIVATE_KEY", "")
+        raw_key = private_key if private_key is not None else os.getenv("KAVACH_GH_APP_PRIVATE_KEY", "")
+        self.private_key = raw_key.replace("\\n", "\n") if raw_key else ""
         self.webhook_secret = webhook_secret or os.getenv("KAVACH_GH_APP_WEBHOOK_SECRET", "")
+        self.api_base_url = (api_base_url or os.getenv("KAVACH_GH_API_URL", "https://api.github.com")).rstrip("/")
 
     def verify_webhook_signature(self, payload_body: bytes, signature_header: Optional[str]) -> bool:
         """Verifies GitHub SHA-256 webhook signature header. Fails closed."""
@@ -33,52 +78,244 @@ class GitHubAppDaemon:
         expected = "sha256=" + hmac.new(
             self.webhook_secret.encode("utf-8"),
             payload_body,
-            hashlib.sha256
+            hashlib.sha256,
         ).hexdigest()
         return hmac.compare_digest(expected, signature_header)
 
+    def generate_app_jwt(self, now: Optional[int] = None) -> str:
+        """Generates a short-lived RS256 JWT for GitHub App authentication."""
+        if not self.app_id or not self.private_key:
+            raise ValueError("KAVACH_GH_APP_ID and KAVACH_GH_APP_PRIVATE_KEY are required to sign GitHub App JWTs.")
+
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding
+
+        ts = int(time.time()) if now is None else int(now)
+        header_b64 = _b64url_encode(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+        payload_b64 = _b64url_encode(
+            json.dumps({"iat": ts - 60, "exp": ts + 540, "iss": str(self.app_id)}, separators=(",", ":")).encode("utf-8")
+        )
+        signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+
+        key_obj = serialization.load_pem_private_key(self.private_key.encode("utf-8"), password=None)
+        signature = key_obj.sign(signing_input, padding.PKCS1v15(), hashes.SHA256())
+        return f"{header_b64}.{payload_b64}.{_b64url_encode(signature)}"
+
+    @staticmethod
+    def _validate_repo_name(repo: str) -> str:
+        if not repo or not _VALID_REPO_RE.fullmatch(repo) or ".." in repo:
+            raise ValueError(f"Invalid GitHub repository slug: {repo!r}")
+        return repo
+
+    def _github_request(
+        self,
+        method: str,
+        path: str,
+        token: str,
+        payload: Optional[Dict[str, Any]] = None,
+        accept: str = "application/vnd.github+json",
+    ) -> Tuple[int, bytes]:
+        """Executes an authenticated GitHub REST API request constrained to api_base_url."""
+        clean_path = path.lstrip("/")
+        if clean_path.startswith(("http://", "https://")) or "//" in clean_path or ".." in clean_path:
+            raise ValueError(f"GitHub API path must be a normalized relative endpoint: {path!r}")
+        url = f"{self.api_base_url}/{clean_path}"
+        parsed = urllib.parse.urlparse(url)
+        allowed_hosts = {urllib.parse.urlparse(self.api_base_url).netloc}
+        if parsed.scheme not in ("https", "http") or parsed.netloc not in allowed_hosts:
+            raise ValueError(f"Blocked disallowed GitHub API target: {url!r}")
+        headers = {
+            "Accept": accept,
+            "Authorization": f"Bearer {token}",
+            "User-Agent": "Kavach-AI-GitHub-App/1.6",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        data: Optional[bytes] = None
+        if payload is not None:
+            data = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                status = getattr(resp, "status", 200)
+                return status, resp.read()
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace") if hasattr(exc, "read") else str(exc)
+            raise RuntimeError(f"GitHub API {method} {url} failed with HTTP {exc.code}: {err_body}") from exc
+
+    def get_installation_token(self, installation_id: int) -> str:
+        """Exchanges an App RS256 JWT for an installation-scoped access token."""
+        app_jwt = self.generate_app_jwt()
+        _, raw = self._github_request(
+            "POST",
+            f"app/installations/{int(installation_id)}/access_tokens",
+            token=app_jwt,
+            payload={},
+        )
+        data = json.loads(raw.decode("utf-8"))
+        token = data.get("token", "")
+        if not token:
+            raise RuntimeError("GitHub installation token response did not include a token.")
+        return token
+
+    def fetch_pr_diff(self, repo: str, pr_number: int, token: str) -> str:
+        """Fetches the unified git diff for a pull request from GitHub."""
+        safe_repo = self._validate_repo_name(repo)
+        _, raw = self._github_request(
+            "GET",
+            f"repos/{safe_repo}/pulls/{int(pr_number)}",
+            token=token,
+            accept="application/vnd.github.v3.diff",
+        )
+        return raw.decode("utf-8", errors="replace")
+
+    def post_pr_inline_comments(
+        self,
+        repo: str,
+        pr_number: int,
+        commit_sha: str,
+        diff_findings: List[Tuple[str, Any]],
+        token: str,
+    ) -> List[Dict[str, Any]]:
+        """Posts inline PR review comments containing GitHub ```suggestion blocks."""
+        safe_repo = self._validate_repo_name(repo)
+        posted: List[Dict[str, Any]] = []
+        for file_path, finding in diff_findings:
+            line_no = int(getattr(finding, "line_number", 0) or 0)
+            if not file_path or line_no <= 0:
+                continue
+            comment_payload = {
+                "body": _format_suggestion_comment(finding),
+                "commit_id": commit_sha,
+                "path": file_path,
+                "line": line_no,
+                "side": "RIGHT",
+            }
+            _, raw = self._github_request(
+                "POST",
+                f"repos/{safe_repo}/pulls/{int(pr_number)}/comments",
+                token=token,
+                payload=comment_payload,
+            )
+            posted.append(json.loads(raw.decode("utf-8")) if raw else comment_payload)
+        return posted
+
+    def create_check_run(
+        self,
+        repo: str,
+        head_sha: str,
+        findings: List[Any],
+        token: str,
+        latency_ms: float = 0.0,
+    ) -> Dict[str, Any]:
+        """Publishes a GitHub Check Run summarizing findings and gate conclusion."""
+        safe_repo = self._validate_repo_name(repo)
+        blocking = [f for f in findings if getattr(f, "severity", "") in BLOCKING_SEVERITIES]
+        conclusion = "action_required" if blocking else "success"
+        title = (
+            f"Kavach AI blocked PR: {len(blocking)} critical/high issue(s)"
+            if blocking
+            else (
+                f"Kavach AI passed with {len(findings)} advisory note(s)"
+                if findings
+                else "Kavach AI passed: 0 vulnerabilities detected"
+            )
+        )
+        summary_lines = [
+            f"- **Gate Decision:** `{conclusion}`",
+            f"- **Total Findings:** {len(findings)} ({len(blocking)} blocking)",
+            f"- **Audit Latency:** {latency_ms} ms",
+        ]
+        for f in findings[:10]:
+            summary_lines.append(
+                f"- Line {getattr(f, 'line_number', '?')} `[{getattr(f, 'severity', 'SECURITY')}]` "
+                f"{getattr(f, 'category', '')} ({getattr(f, 'cwe_id', '') or 'Security'})"
+            )
+
+        body = {
+            "name": "Kavach AI Security Gate",
+            "head_sha": head_sha,
+            "status": "completed",
+            "conclusion": conclusion,
+            "output": {
+                "title": title,
+                "summary": "\n".join(summary_lines),
+            },
+        }
+        _, raw = self._github_request("POST", f"repos/{safe_repo}/check-runs", token=token, payload=body)
+        return json.loads(raw.decode("utf-8")) if raw else body
+
+    @staticmethod
+    def _analyze_diff_text(code_to_scan: str, fallback_filename: str = "pr_patch.py") -> List[Tuple[str, Any]]:
+        """Parses raw diff or code snippet and returns (file_path, PatchFinding) tuples."""
+        if not code_to_scan:
+            return []
+        from core.diff_parser import DiffParser
+        from core.surgical_analyzer import SurgicalAnalyzer
+
+        parser = DiffParser()
+        analyzer = SurgicalAnalyzer()
+        if "diff --git " in code_to_scan or "\n@@ " in code_to_scan or code_to_scan.startswith("@@ "):
+            diffs = parser.parse_git_diff(code_to_scan)
+        else:
+            diffs = [parser.parse_raw_snippet(fallback_filename, code_to_scan)]
+
+        diff_findings: List[Tuple[str, Any]] = []
+        for fd in diffs:
+            target_path = fd.filename_new or fallback_filename
+            for finding in analyzer.analyze_file_diff(fd):
+                diff_findings.append((target_path, finding))
+        return diff_findings
+
     def handle_webhook_event(self, event_type: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-        """Routes GitHub webhook events: installation, pull_request, check_suite."""
-        if event_type == "installation":
+        """Routes GitHub webhook events: installation, installation_repositories, pull_request."""
+        if event_type in ("installation", "installation_repositories"):
             action = payload.get("action")
             org = payload.get("installation", {}).get("account", {}).get("login", "unknown")
             return {
                 "status": "success",
                 "action": f"installation_{action}",
-                "message": f"Successfully onboarded organization {org} across all repositories."
+                "message": f"Successfully onboarded organization {org} across all repositories.",
             }
 
-        elif event_type == "pull_request":
+        if event_type == "pull_request":
             action = payload.get("action")
             pr_data = payload.get("pull_request", {})
             pr_number = pr_data.get("number")
             repo = payload.get("repository", {}).get("full_name")
-            
+            head_sha = (pr_data.get("head") or {}).get("sha", "")
+            installation_id = (payload.get("installation") or {}).get("id")
+
             if action in ("opened", "synchronize", "reopened"):
                 t_start = time.perf_counter()
                 code_to_scan = payload.get("diff") or payload.get("code") or pr_data.get("diff") or ""
-                findings = []
-                gate_status = "SECURITY_GATE_PASSED"
+                fallback_name = payload.get("filename") or pr_data.get("filename") or "pr_patch.py"
 
-                if code_to_scan:
-                    try:
-                        from core.surgical_analyzer import SurgicalAnalyzer
-                        from core.diff_parser import DiffParser
-                        parser = DiffParser()
-                        analyzer = SurgicalAnalyzer()
-                        if "diff --git " in code_to_scan or "\n@@ " in code_to_scan or code_to_scan.startswith("@@ "):
-                            diffs = parser.parse_git_diff(code_to_scan)
-                        else:
-                            fname = payload.get("filename") or pr_data.get("filename") or "pr_patch.py"
-                            diffs = [parser.parse_raw_snippet(fname, code_to_scan)]
-                        review = analyzer.generate_pull_request_review(diffs)
-                        findings = review.get("findings", [])
-                        if any(getattr(f, "severity", "") in ("CRITICAL", "HIGH", "SECURITY") for f in findings):
-                            gate_status = "SECURITY_GATE_FAILED"
-                    except Exception:
-                        pass
+                token: Optional[str] = None
+                can_authenticate = bool(installation_id and self.app_id and self.private_key)
+                if not code_to_scan and can_authenticate and repo and pr_number:
+                    token = self.get_installation_token(int(installation_id))
+                    code_to_scan = self.fetch_pr_diff(repo, int(pr_number), token)
 
+                diff_findings = self._analyze_diff_text(code_to_scan, fallback_filename=fallback_name)
+                findings = [f for _, f in diff_findings]
+                has_blocking = any(getattr(f, "severity", "") in BLOCKING_SEVERITIES for f in findings)
+                gate_status = "SECURITY_GATE_FAILED" if has_blocking else "SECURITY_GATE_PASSED"
                 latency_ms = round((time.perf_counter() - t_start) * 1000, 2)
+
+                comments_posted = 0
+                check_run_conclusion: Optional[str] = None
+                if can_authenticate and repo and head_sha:
+                    if token is None:
+                        token = self.get_installation_token(int(installation_id))
+                    if diff_findings and pr_number:
+                        posted = self.post_pr_inline_comments(repo, int(pr_number), head_sha, diff_findings, token)
+                        comments_posted = len(posted)
+                    check_resp = self.create_check_run(repo, head_sha, findings, token, latency_ms=latency_ms)
+                    check_run_conclusion = check_resp.get("conclusion") or (
+                        "action_required" if has_blocking else "success"
+                    )
 
                 return {
                     "status": "success",
@@ -87,7 +324,9 @@ class GitHubAppDaemon:
                     "pr_number": pr_number,
                     "gate_status": gate_status,
                     "findings_count": len(findings),
-                    "latency_ms": latency_ms
+                    "comments_posted": comments_posted,
+                    "check_run_conclusion": check_run_conclusion,
+                    "latency_ms": latency_ms,
                 }
             return {"status": "ignored", "action": action}
 

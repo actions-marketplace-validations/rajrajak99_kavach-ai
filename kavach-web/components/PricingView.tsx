@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, Mail, ExternalLink } from "lucide-react";
+import { Check, Mail, ExternalLink, Crown, Sparkles, ShieldCheck } from "lucide-react";
 
 const FOUNDER_EMAIL = "rajabhaiyarajak2008@gmail.com";
 
@@ -41,6 +41,7 @@ export default function PricingView() {
       ],
       buttonText: "Current Plan",
       featured: false,
+      accent: "cyan",
     },
     {
       name: "Developer Pro",
@@ -56,13 +57,14 @@ export default function PricingView() {
       ],
       buttonText: "Upgrade Developer Pro",
       featured: false,
+      accent: "sky",
     },
     {
       name: "Growth Team",
       price: isAnnual ? "$990" : "$99",
       period: isAnnual ? "/year" : "/month",
       sub: isAnnual ? "$990 billed annually (Save $198) • Teams" : "$99 billed monthly • High-speed startups",
-      badge: "Most Popular For Startups",
+      badge: "🔥 Most Popular For Startups",
       features: [
         "Up to 15 engineers (Zero per-seat tax)",
         "Unlimited private repositories",
@@ -73,6 +75,7 @@ export default function PricingView() {
       ],
       buttonText: "Upgrade Growth Team",
       featured: true,
+      accent: "violet",
     },
     {
       name: "Global Enterprise",
@@ -89,41 +92,51 @@ export default function PricingView() {
       ],
       buttonText: "Contact Enterprise",
       featured: false,
+      accent: "gold",
     },
   ];
 
   return (
-    <div className="flex-1 p-6 lg:p-8 overflow-y-auto space-y-8 max-w-6xl mx-auto">
-      {/* Title & Billing Toggle */}
-      <div className="text-center max-w-2xl mx-auto space-y-3">
-        <h2 className="text-2xl font-bold tracking-tight text-white font-sans">
-          Zero Per-Seat Developer Tax. Predictable Enterprise Pricing.
-        </h2>
-        <p className="text-xs text-zinc-400 leading-relaxed">
-          Legacy security vendors charge $50–$95/seat/month. Kavach AI delivers flat-rate, sub-16ms AST security gates that scale with your code, not your headcount.
-        </p>
+    <div className="flex-1 p-5 lg:p-8 overflow-y-auto space-y-7 max-w-6xl mx-auto">
+      {/* Cyber Hero Banner for Pricing */}
+      <div className="rounded-2xl cyber-panel-violet p-6 lg:p-7 relative overflow-hidden">
+        <div className="absolute -right-20 -top-20 w-72 h-72 rounded-full bg-violet-600/20 blur-3xl pointer-events-none" />
+        <div className="absolute -left-16 -bottom-20 w-64 h-64 rounded-full bg-sky-500/15 blur-3xl pointer-events-none" />
 
-        {/* Toggle */}
-        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/[0.04] border border-white/[0.08] mt-3">
-          <button
-            onClick={() => setIsAnnual(false)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all ${
-              !isAnnual ? "bg-white/[0.08] text-white shadow-sm font-semibold" : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            Monthly Billing
-          </button>
-          <button
-            onClick={() => setIsAnnual(true)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 ${
-              isAnnual ? "bg-white/[0.08] text-white shadow-sm font-semibold" : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            <span>Annual (2 Months Free)</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
-              Save $198+
-            </span>
-          </button>
+        <div className="relative z-10 text-center max-w-2xl mx-auto space-y-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300 font-semibold">
+            <Crown className="w-3.5 h-3.5 text-amber-400" />
+            <span>ZERO PER-SEAT DEVELOPER TAX</span>
+          </div>
+          <h2 className="text-2xl lg:text-3xl font-bold tracking-tight bg-gradient-to-r from-white via-sky-100 to-indigo-200 bg-clip-text text-transparent font-sans">
+            Predictable Enterprise Security Pricing
+          </h2>
+          <p className="text-xs text-slate-300/90 leading-relaxed">
+            Legacy security vendors charge $50–$95/seat/month. Kavach AI delivers flat-rate, sub-16ms AST security gates that scale with your code, not your headcount.
+          </p>
+
+          {/* Toggle */}
+          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#050816]/90 border border-sky-400/25 mt-2 shadow-[0_0_20px_rgba(56,189,248,0.12)]">
+            <button
+              onClick={() => setIsAnnual(false)}
+              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all ${
+                !isAnnual ? "cyber-active-nav font-semibold" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Monthly Billing
+            </button>
+            <button
+              onClick={() => setIsAnnual(true)}
+              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 ${
+                isAnnual ? "cyber-active-nav font-semibold" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <span>Annual (2 Months Free)</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
+                Save $198+
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -132,30 +145,38 @@ export default function PricingView() {
         {plans.map((p, idx) => (
           <div
             key={idx}
-            className={`rounded-xl p-5 flex flex-col justify-between relative transition-all card-top-shine ${
+            className={`rounded-2xl p-5 flex flex-col justify-between relative transition-all ${
               p.featured
-                ? "bg-[#111114] border border-emerald-500/40 shadow-[0_0_24px_rgba(16,185,129,0.1)]"
-                : "bg-[#111114] border border-white/[0.08] hover:border-white/[0.14]"
+                ? "cyber-violet-card border-sky-400/50 shadow-[0_0_32px_rgba(99,102,241,0.28)]"
+                : p.accent === "gold"
+                ? "cyber-gold-card hover:border-amber-400/60"
+                : "cyber-panel hover:border-sky-400/40"
             }`}
           >
             {p.badge && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-mono font-semibold whitespace-nowrap">
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full kavach-btn-primary text-[10px] font-mono font-bold whitespace-nowrap">
                 {p.badge}
               </div>
             )}
 
             <div>
-              <div className="text-xs font-semibold text-white mb-1">{p.name}</div>
-              <div className="flex items-baseline gap-1 my-3">
-                <span className="text-2xl font-bold font-mono tabular-nums text-white">{p.price}</span>
-                {p.period && <span className="text-xs text-zinc-500 font-mono">{p.period}</span>}
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-bold text-white">{p.name}</span>
+                {p.accent === "gold" && <ShieldCheck className="w-4 h-4 text-amber-400" />}
+                {p.featured && <Sparkles className="w-4 h-4 text-sky-400" />}
               </div>
-              <p className="text-[11px] text-zinc-400 min-h-[32px] leading-relaxed mb-4">{p.sub}</p>
+              <div className="flex items-baseline gap-1 my-3">
+                <span className="text-3xl font-bold font-mono tabular-nums bg-gradient-to-r from-white to-sky-200 bg-clip-text text-transparent">
+                  {p.price}
+                </span>
+                {p.period && <span className="text-xs text-slate-400 font-mono">{p.period}</span>}
+              </div>
+              <p className="text-[11px] text-slate-400 min-h-[32px] leading-relaxed mb-4">{p.sub}</p>
 
-              <div className="space-y-2 border-t border-white/[0.06] pt-4 mb-6">
+              <div className="space-y-2.5 border-t border-white/[0.08] pt-4 mb-6">
                 {p.features.map((f, fi) => (
-                  <div key={fi} className="flex items-start gap-2 text-xs text-zinc-300">
-                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                  <div key={fi} className="flex items-start gap-2 text-xs text-slate-200">
+                    <Check className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${p.accent === "gold" ? "text-amber-400" : "text-sky-400"}`} />
                     <span className="leading-tight text-[11.5px]">{f}</span>
                   </div>
                 ))}
@@ -167,10 +188,10 @@ export default function PricingView() {
                 href="https://github.com/marketplace/actions/kavach-ai-security-inspector"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-2 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.08] flex items-center justify-center gap-1.5"
+                className="w-full py-2.5 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border border-sky-400/25 flex items-center justify-center gap-1.5"
               >
                 <span>Install Free on GitHub</span>
-                <ExternalLink className="w-3 h-3 text-zinc-400" />
+                <ExternalLink className="w-3 h-3 text-sky-400" />
               </a>
             ) : (
               <div className="space-y-1.5">
@@ -178,10 +199,12 @@ export default function PricingView() {
                   href={buildPlanEmail(p.name, p.price, p.period, true)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`w-full py-2 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
+                  className={`w-full py-2.5 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
                     p.featured
-                      ? "bg-emerald-500 hover:bg-emerald-400 text-zinc-950 shadow-sm"
-                      : "bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.08]"
+                      ? "kavach-btn-primary"
+                      : p.accent === "gold"
+                      ? "bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40"
+                      : "bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-400/35"
                   }`}
                 >
                   <Mail className="w-3.5 h-3.5" />
@@ -189,7 +212,7 @@ export default function PricingView() {
                 </a>
                 <a
                   href={buildPlanEmail(p.name, p.price, p.period, false)}
-                  className="block text-center text-[10px] font-mono text-zinc-500 hover:text-zinc-300 transition-colors"
+                  className="block text-center text-[10px] font-mono text-slate-500 hover:text-sky-300 transition-colors"
                 >
                   or open default mail app (mailto)
                 </a>
@@ -200,61 +223,61 @@ export default function PricingView() {
       </div>
 
       {/* ROI Table */}
-      <div className="rounded-xl bg-[#111114] border border-white/[0.08] overflow-hidden card-top-shine">
-        <div className="p-4 bg-white/[0.02] border-b border-white/[0.08] flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-white">
+      <div className="rounded-2xl cyber-panel overflow-hidden">
+        <div className="p-4 bg-gradient-to-r from-sky-500/10 via-indigo-500/10 to-violet-500/10 border-b border-sky-400/20 flex items-center justify-between flex-wrap gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-white">
             Transparent ROI: Kavach AI vs Legacy Security Scanners
           </span>
-          <span className="text-[11px] font-mono font-medium text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-500/20">
+          <span className="text-[11px] font-mono font-semibold text-sky-300 bg-sky-500/15 px-3 py-1 rounded-full border border-sky-400/30 shadow-[0_0_12px_rgba(56,189,248,0.2)]">
             Save $3,810+ Every Single Year
           </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.08] text-zinc-500 uppercase tracking-wider text-[10.5px] font-mono bg-white/[0.01]">
+              <tr className="border-b border-white/[0.08] text-slate-400 uppercase tracking-wider text-[10.5px] font-mono bg-[#060B1D]">
                 <th className="py-3 px-4 font-medium">Feature / Metric</th>
-                <th className="py-3 px-4 bg-emerald-500/[0.06] text-emerald-400 border-x border-emerald-500/20 font-semibold">
+                <th className="py-3 px-4 bg-gradient-to-b from-sky-500/15 to-indigo-500/10 text-sky-300 border-x border-sky-400/25 font-bold">
                   Kavach AI (Growth Team)
                 </th>
                 <th className="py-3 px-4 font-medium">Semgrep Team</th>
                 <th className="py-3 px-4 font-medium">Snyk Developer</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.04] text-zinc-300">
-              <tr className="hover:bg-white/[0.02] transition-colors">
+            <tbody className="divide-y divide-white/[0.06] text-slate-300">
+              <tr className="hover:bg-white/[0.03] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">Monthly Cost</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono tabular-nums">$99 / month</td>
-                <td className="py-3 px-4 font-mono tabular-nums text-zinc-400">$400 / month</td>
-                <td className="py-3 px-4 font-mono tabular-nums text-zinc-400">$500 / month</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$99 / month</td>
+                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$400 / month</td>
+                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$500 / month</td>
               </tr>
-              <tr className="hover:bg-white/[0.02] transition-colors">
+              <tr className="hover:bg-white/[0.03] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">Annual Subscription</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono tabular-nums">$990 / year</td>
-                <td className="py-3 px-4 font-mono tabular-nums text-zinc-400">$4,800 / year</td>
-                <td className="py-3 px-4 font-mono tabular-nums text-zinc-400">$6,000 / year</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$990 / year</td>
+                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$4,800 / year</td>
+                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$6,000 / year</td>
               </tr>
-              <tr className="hover:bg-white/[0.02] transition-colors">
+              <tr className="hover:bg-white/[0.03] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">Per-Seat Developer Tax</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono tabular-nums">$0 (Zero Per-Seat Fee)</td>
-                <td className="py-3 px-4 text-zinc-400 font-mono">$40 to $65 / seat / mo</td>
-                <td className="py-3 px-4 text-zinc-400 font-mono">$50 to $95 / seat / mo</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$0 (Zero Per-Seat Fee)</td>
+                <td className="py-3 px-4 text-slate-400 font-mono">$40 to $65 / seat / mo</td>
+                <td className="py-3 px-4 text-slate-400 font-mono">$50 to $95 / seat / mo</td>
               </tr>
-              <tr className="hover:bg-white/[0.02] transition-colors">
+              <tr className="hover:bg-white/[0.03] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">CI/CD Scan Latency</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono tabular-nums">&lt; 16ms (Instant AST)</td>
-                <td className="py-3 px-4 text-zinc-400 font-mono">2 to 8 seconds</td>
-                <td className="py-3 px-4 text-zinc-400 font-mono">15 to 45 seconds</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">&lt; 16ms (Instant AST)</td>
+                <td className="py-3 px-4 text-slate-400 font-mono">2 to 8 seconds</td>
+                <td className="py-3 px-4 text-slate-400 font-mono">15 to 45 seconds</td>
               </tr>
-              <tr className="hover:bg-white/[0.02] transition-colors">
+              <tr className="hover:bg-white/[0.03] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">1-Click Auto-Remediation</td>
-                <td className="py-3 px-4 bg-emerald-500/[0.03] text-emerald-400 border-x border-emerald-500/20 font-semibold font-mono">Included (Direct Diffs)</td>
-                <td className="py-3 px-4 text-zinc-400">Manual developer edits</td>
-                <td className="py-3 px-4 text-zinc-400">Frequent breakages</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono">Included (Direct Diffs)</td>
+                <td className="py-3 px-4 text-slate-400">Manual developer edits</td>
+                <td className="py-3 px-4 text-slate-400">Frequent breakages</td>
               </tr>
-              <tr className="bg-emerald-500/10 font-bold">
+              <tr className="bg-gradient-to-r from-sky-500/15 via-indigo-500/15 to-violet-500/10 font-bold">
                 <td className="py-3.5 px-4 text-white">Annual Team Cost</td>
-                <td className="py-3.5 px-4 text-emerald-400 border-x border-emerald-500/30 font-mono text-sm tabular-nums">$990 / year</td>
+                <td className="py-3.5 px-4 text-sky-300 border-x border-sky-400/30 font-mono text-sm tabular-nums">$990 / year</td>
                 <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$4,800 / year</td>
                 <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$6,000 / year</td>
               </tr>

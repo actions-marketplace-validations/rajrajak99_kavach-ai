@@ -268,7 +268,7 @@ export async function POST(req: NextRequest) {
           totalIssues === 0
             ? "Zero Hazards Detected • Ready for Merge"
             : `${totalIssues} Security Finding(s) Detected Across ${Object.keys(filesWithFindings).length || 1} File(s)`,
-        color: score >= 90 ? "#22C58B" : score >= 70 ? "#F59E0B" : "#F05252",
+        color: score >= 90 ? "#38BDF8" : score >= 70 ? "#F59E0B" : "#F05252",
         cvss_max: critical > 0 ? 9.8 : security > 0 ? 7.5 : 0.0,
       },
       findings: allFindings.slice(0, 120),

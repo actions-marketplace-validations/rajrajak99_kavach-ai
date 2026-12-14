@@ -9,7 +9,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/rajrajak99/kavach-ai?style=social)](https://github.com/rajrajak99/kavach-ai/stargazers)
 [![Release](https://img.shields.io/github/v/release/rajrajak99/kavach-ai?color=purple)](https://github.com/rajrajak99/kavach-ai/releases)
 [![CI Status](https://github.com/rajrajak99/kavach-ai/actions/workflows/kavach.yml/badge.svg)](https://github.com/rajrajak99/kavach-ai/actions)
-[![Tests: 150/150 Passing](https://img.shields.io/badge/Tests-150%2F150%20Passing-brightgreen.svg)](tests/)
+[![Tests: 157/157 Passing](https://img.shields.io/badge/Tests-157%2F157%20Passing-brightgreen.svg)](tests/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://python.org)
 [![Web Console](https://img.shields.io/badge/Web%20Console-Live%20(Next.js)-brightgreen.svg)](https://kavach-security.vercel.app)
@@ -27,7 +27,7 @@ Open **[kavach-security.vercel.app](https://kavach-security.vercel.app)** and pa
 ### Option 2: Run Locally on Your Own Codebase (1-Line CLI)
 
 ```bash
-# Install or upgrade to v1.6.0 and scan the current repository
+# Install or upgrade to v1.6.1 and scan the current repository
 pip install --upgrade kavach-ai && kavach .
 
 # Or run without installing globally via pipx
@@ -52,7 +52,7 @@ python cli.py samples/enterprise_vulnerable_system.py
 
 ```text
 =======================================================
-  [+] Kavach AI - Autonomous Security Inspector (v1.5.1)
+  [+] Kavach AI - Autonomous Security Inspector (v1.6.1)
   Plan: FREE - Authorized under FREE Tier (Unlimited Public Repositories).
 =======================================================
 Target: .../kavach-ai/samples/enterprise_vulnerable_system.py
@@ -281,7 +281,7 @@ kavach-ai/
 │   └── vulnerable_samples.py
 ├── scripts/
 │   └── benchmark_local.py          # Reproducible local AST & CLI benchmark
-├── tests/                          # Pytest test suite (150 tests)
+├── tests/                          # Pytest test suite (157 tests)
 ├── pyproject.toml
 ├── setup.py
 └── LICENSE                         # Apache License 2.0

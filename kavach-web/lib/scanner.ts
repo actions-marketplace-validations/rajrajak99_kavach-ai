@@ -162,7 +162,7 @@ export function scanCodeWithFallback(code: string, filename: string): ScanResult
         grade: "A",
         grade_label: "Deterministic AST Verified",
         badge_class: "grade-a",
-        color: "#10B981",
+        color: "#38BDF8",
         cvss_max: 0.0,
       },
     };
@@ -439,7 +439,7 @@ export function scanCodeWithFallback(code: string, filename: string): ScanResult
       grade: score >= 90 ? "A" : score >= 70 ? "B" : "F",
       grade_label: score >= 90 ? "Production Certified • Enterprise Compliant" : "Merge Blocked • High Critical Hazard",
       badge_class: score >= 90 ? "grade-a" : "grade-f",
-      color: score >= 90 ? "#22C58B" : "#F05252",
+      color: score >= 90 ? "#38BDF8" : "#F05252",
       cvss_max: critical > 0 ? 9.8 : high > 0 ? 7.5 : 0.0,
     },
   };

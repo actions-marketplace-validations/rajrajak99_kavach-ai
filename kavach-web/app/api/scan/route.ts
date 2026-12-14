@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
           grade: "A",
           grade_label: "Deterministic AST Verified",
           badge_class: "grade-a",
-          color: "#10B981",
+          color: "#38BDF8",
           cvss_max: 0.0,
         },
       });
