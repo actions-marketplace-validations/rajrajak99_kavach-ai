@@ -120,6 +120,124 @@ def test_cross_file_js_ts_taint():
     assert cf[0].source_file == "routes/users.ts"
     assert cf[0].sink_file == "db/users.ts"
 
+
+def test_cross_file_go_multi_hop_sqli_and_ssrf():
+    scanner = ProjectASTScanner()
+    file_contents = {
+        "handlers/user.go": (
+            'package handlers\n'
+            'import (\n'
+            '    "github.com/gin-gonic/gin"\n'
+            '    "myapp/services"\n'
+            ')\n'
+            'func GetUserHandler(c *gin.Context) {\n'
+            '    userID := c.Query("id")\n'
+            '    services.FetchUserProfile(db, userID)\n'
+            '}\n'
+        ),
+        "services/user_service.go": (
+            'package services\n'
+            'import "myapp/repo"\n'
+            'func FetchUserProfile(db *sql.DB, id string) {\n'
+            '    repo.QueryUserByID(db, id)\n'
+            '}\n'
+        ),
+        "repo/user_repo.go": (
+            'package repo\n'
+            'import "fmt"\n'
+            'func QueryUserByID(db *sql.DB, uid string) {\n'
+            '    db.Query(fmt.Sprintf("SELECT * FROM users WHERE id = %s", uid))\n'
+            '}\n'
+        ),
+        "handlers/proxy.go": (
+            'package handlers\n'
+            'import (\n'
+            '    "net/http"\n'
+            '    "myapp/clients"\n'
+            ')\n'
+            'func ProxyWebhook(w http.ResponseWriter, r *http.Request) {\n'
+            '    targetURL := r.URL.Query().Get("url")\n'
+            '    clients.FetchRemote(targetURL)\n'
+            '}\n'
+        ),
+        "clients/fetcher.go": (
+            'package clients\n'
+            'import "net/http"\n'
+            'func FetchRemote(endpoint string) {\n'
+            '    http.Get(endpoint)\n'
+            '}\n'
+        ),
+    }
+    res = scanner.analyze_file_bundle(file_contents, project_name="go_multi_hop")
+    cf = res["cross_file_findings"]
+    cwes = {f.cwe_id for f in cf}
+    assert "CWE-89" in cwes
+    assert "CWE-918" in cwes
+    sqli = next(f for f in cf if f.cwe_id == "CWE-89")
+    assert sqli.source_file == "handlers/user.go"
+    assert sqli.sink_file == "repo/user_repo.go"
+    assert sqli.sink_function == "QueryUserByID"
+
+
+def test_cross_file_go_safe_sanitized_no_false_positives():
+    scanner = ProjectASTScanner()
+    file_contents = {
+        "handlers/safe.go": (
+            'package handlers\n'
+            'import (\n'
+            '    "strconv"\n'
+            '    "myapp/repo"\n'
+            ')\n'
+            'const DefaultQuery = "42"\n'
+            'func SafeUserHandler(rawID string) {\n'
+            '    cleanID, _ := strconv.Atoi(rawID)\n'
+            '    repo.QueryUserByID(db, cleanID)\n'
+            '    repo.QueryUserByID(db, "100")\n'
+            '    repo.QueryUserByID(db, DefaultQuery)\n'
+            '}\n'
+        ),
+        "repo/user_repo.go": (
+            'package repo\n'
+            'import "fmt"\n'
+            'func QueryUserByID(db *sql.DB, uid string) {\n'
+            '    db.Query(fmt.Sprintf("SELECT * FROM users WHERE id = %s", uid))\n'
+            '}\n'
+        ),
+    }
+    res = scanner.analyze_file_bundle(file_contents, project_name="go_safe")
+    assert res["cross_file_findings"] == []
+
+
+def test_cross_file_js_ts_namespace_and_arrow_multi_hop():
+    scanner = ProjectASTScanner()
+    file_contents = {
+        "app/api/proxy/route.ts": (
+            "import * as svc from '../../../lib/service';\n"
+            "export async function GET(req: any) {\n"
+            "  const target = req.nextUrl.searchParams.get('url');\n"
+            "  return svc.proxyRequest(target);\n"
+            "}\n"
+        ),
+        "lib/service.ts": (
+            "import { callUpstream } from './http';\n"
+            "export const proxyRequest = async (url: string) => {\n"
+            "  return callUpstream(url);\n"
+            "};\n"
+        ),
+        "lib/http.ts": (
+            "export const callUpstream = async (endpoint: string) => {\n"
+            "  return fetch(endpoint);\n"
+            "};\n"
+        ),
+    }
+    res = scanner.analyze_file_bundle(file_contents, project_name="ts_namespace_multi_hop")
+    cf = res["cross_file_findings"]
+    assert len(cf) == 1
+    assert cf[0].cwe_id == "CWE-918"
+    assert cf[0].source_file == "app/api/proxy/route.ts"
+    assert cf[0].sink_file == "lib/http.ts"
+    assert cf[0].sink_function == "callUpstream"
+
 # ----------------- 2. ENTERPRISE FRAMEWORK RULES TESTS -----------------
 def test_rule_yaml_unsafe_load(parser, analyzer):
     code = "import yaml\ndata = yaml.load(raw_config)"

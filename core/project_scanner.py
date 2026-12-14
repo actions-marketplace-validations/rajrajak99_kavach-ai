@@ -15,7 +15,7 @@ from typing import List, Dict, Any, Optional, Set, Tuple
 
 from core.diff_parser import DiffParser, ParsedFileDiff
 from core.surgical_analyzer import SurgicalAnalyzer, PatchFinding
-from core.polyglot.go_scanner import GoScanner
+from core.polyglot.go_scanner import GoScanner, extract_go_sanitized_vars, _go_expr_sanitized
 from core.polyglot.ts_scanner import TSScanner
 from core.polyglot.terraform_scanner import TerraformScanner
 
@@ -391,6 +391,9 @@ class ProjectASTScanner:
         # ---------------- PASS 3: JS / TS CROSS-FILE TAINT TRACE ----------------
         cross_file_findings.extend(self._scan_js_ts_cross_file(file_contents))
 
+        # ---------------- PASS 4: GO CROSS-FILE TAINT TRACE ----------------
+        cross_file_findings.extend(self._scan_go_cross_file(file_contents))
+
         total_crit += len(cross_file_findings)
         total_issues = total_crit + total_sec + total_perf
 
@@ -515,99 +518,583 @@ class ProjectASTScanner:
             return call_node.args[idx - 1]
         return None
 
+    @staticmethod
+    def _extract_call_args(text: str, open_paren_idx: int) -> Optional[List[str]]:
+        """Extracts top-level comma-separated arguments starting at '('."""
+        if open_paren_idx < 0 or open_paren_idx >= len(text) or text[open_paren_idx] != "(":
+            return None
+        depth = 0
+        in_quote: Optional[str] = None
+        escaped = False
+        cur: List[str] = []
+        args: List[str] = []
+        for ch in text[open_paren_idx + 1 :]:
+            if escaped:
+                cur.append(ch)
+                escaped = False
+                continue
+            if ch == "\\" and in_quote in ('"', "'", "`"):
+                cur.append(ch)
+                escaped = True
+                continue
+            if in_quote:
+                cur.append(ch)
+                if ch == in_quote:
+                    in_quote = None
+                continue
+            if ch in ('"', "'", "`"):
+                in_quote = ch
+                cur.append(ch)
+                continue
+            if ch in ("(", "[", "{"):
+                depth += 1
+                cur.append(ch)
+            elif ch in (")", "]", "}"):
+                if depth == 0 and ch == ")":
+                    arg_str = "".join(cur).strip()
+                    if arg_str:
+                        args.append(arg_str)
+                    return args
+                if depth > 0:
+                    depth -= 1
+                cur.append(ch)
+            elif ch == "," and depth == 0:
+                args.append("".join(cur).strip())
+                cur = []
+            else:
+                cur.append(ch)
+        return None
+
+    @staticmethod
+    def _resolve_relative_module(caller_path: str, import_spec: str, all_paths: Set[str], exts: Tuple[str, ...]) -> Optional[str]:
+        """Resolves a relative JS/TS import specifier to a file path in the bundle."""
+        if not import_spec.startswith("."):
+            return None
+        caller_dir = Path(caller_path).parent
+        base = (caller_dir / import_spec).as_posix()
+        # Normalize '..' segments manually on POSIX paths
+        parts: List[str] = []
+        for seg in base.split("/"):
+            if seg in ("", "."):
+                continue
+            if seg == "..":
+                if parts:
+                    parts.pop()
+            else:
+                parts.append(seg)
+        norm_base = "/".join(parts)
+        candidates = [norm_base] + [norm_base + ext for ext in exts] + [norm_base + "/index" + ext for ext in exts]
+        for cand in candidates:
+            if cand in all_paths:
+                return cand
+        return None
+
     def _scan_js_ts_cross_file(self, file_contents: Dict[str, str]) -> List[CrossFileTaintFinding]:
-        """Lightweight inter-procedural sink indexer & caller tracer for JS/TS modules."""
+        """Inter-procedural sink indexer & multi-hop caller tracer for JS/TS modules."""
         js_exts = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
-        # func_name -> (fpath, sink_line, sink_type, cwe_id, sink_snippet, param_names)
-        js_sinks: Dict[str, Tuple[str, int, str, str, str, List[str]]] = {}
+        all_js_paths = {p for p in file_contents if p.lower().endswith(js_exts)}
+        # (fpath, func_name) -> sink metadata dict
+        js_sinks: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        js_funcs: Dict[Tuple[str, str], Tuple[int, int, List[str], str]] = {}
         findings: List[CrossFileTaintFinding] = []
 
         fn_re = re.compile(
             r"^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(([^)]*)\)"
         )
-        for fpath, code in file_contents.items():
-            if not fpath.lower().endswith(js_exts):
-                continue
+        arrow_re = re.compile(
+            r"^\s*(?:export\s+)?(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*(?:async\s+)?\(([^)]*)\)\s*(?::[^=]+)?=>"
+        )
+
+        def _parse_js_params(raw: str) -> List[str]:
+            return [p.strip().split(":")[0].split("=")[0].strip() for p in raw.split(",") if p.strip()]
+
+        # Pass 1a: Collect functions and direct sinks
+        for fpath in sorted(all_js_paths):
+            code = file_contents[fpath]
             lines = code.splitlines()
+            is_exported_module = "export " in code or "module.exports" in code
             for idx, line in enumerate(lines):
-                m = fn_re.match(line)
+                m = fn_re.match(line) or arrow_re.match(line)
                 if not m:
                     continue
                 fname = m.group(1)
-                raw_params = [p.strip().split(":")[0].split("=")[0].strip() for p in m.group(2).split(",") if p.strip()]
+                raw_params = _parse_js_params(m.group(2))
                 if not raw_params:
                     continue
-                body_lines = lines[idx : min(len(lines), idx + 35)]
+                end_idx = min(len(lines), idx + 40)
+                body_lines = lines[idx:end_idx]
                 body_text = "\n".join(body_lines)
+                js_funcs[(fpath, fname)] = (idx + 1, end_idx, raw_params, body_text)
+                if not (is_exported_module or "export " in line):
+                    continue
                 for p in raw_params:
                     sink_match = None
                     for offset, bline in enumerate(body_lines):
                         if not re.search(rf"\b{re.escape(p)}\b", bline):
                             continue
                         if re.search(r"(?:query|raw|queryRawUnsafe|executeRawUnsafe)\s*\(", bline) and re.search(r"(\$\{|\+)", bline):
-                            sink_match = (idx + offset + 1, "SQL", "CWE-89", bline.strip())
+                            sink_match = (idx + offset + 1, "SQL", "CWE-89", bline.strip(), p)
                             break
                         if re.search(r"(?:child_?[pP]rocess\.)?(?:exec|execSync)\s*\(", bline):
-                            sink_match = (idx + offset + 1, "Command", "CWE-78", bline.strip())
+                            sink_match = (idx + offset + 1, "Command", "CWE-78", bline.strip(), p)
                             break
                         if re.search(r"\b(?:fetch|axios\.(?:get|post|request))\s*\(", bline):
-                            sink_match = (idx + offset + 1, "SSRF", "CWE-918", bline.strip())
+                            sink_match = (idx + offset + 1, "SSRF", "CWE-918", bline.strip(), p)
                             break
                         if re.search(r"\bfs\.(?:readFile|readFileSync|writeFile|writeFileSync)\s*\(", bline):
-                            sink_match = (idx + offset + 1, "Path Traversal", "CWE-22", bline.strip())
+                            sink_match = (idx + offset + 1, "Path Traversal", "CWE-22", bline.strip(), p)
                             break
-                    if sink_match and ("export " in body_text or "module.exports" in code):
-                        js_sinks[fname] = (fpath, sink_match[0], sink_match[1], sink_match[2], sink_match[3], raw_params)
+                    if sink_match:
+                        js_sinks[(fpath, fname)] = {
+                            "file": fpath,
+                            "func": fname,
+                            "sink_line": sink_match[0],
+                            "sink_type": sink_match[1],
+                            "cwe_id": sink_match[2],
+                            "sink_snippet": sink_match[3],
+                            "sink_param": sink_match[4],
+                            "params": raw_params,
+                            "ultimate_file": fpath,
+                            "ultimate_func": fname,
+                        }
                         break
 
         if not js_sinks:
             return findings
 
-        for fpath, code in file_contents.items():
-            if not fpath.lower().endswith(js_exts):
-                continue
-            lines = code.splitlines()
-            # Collect imported function names
-            imported: Set[str] = set()
-            for m in re.finditer(r"(?:import\s*\{([^}]+)\}|(?:const|let|var)\s*\{([^}]+)\}\s*=\s*require)", code):
-                names_str = m.group(1) or m.group(2) or ""
-                for item in names_str.split(","):
-                    name = item.strip().split(" as ")[-1].split(":")[-1].strip()
+        def _collect_js_imports(caller_path: str, code: str) -> Tuple[Dict[str, Optional[str]], Dict[str, Optional[str]]]:
+            named: Dict[str, Optional[str]] = {}
+            namespaces: Dict[str, Optional[str]] = {}
+            # Named ES imports: import { a, b as c } from './mod'
+            for m in re.finditer(r"import\s*\{([^}]+)\}\s*from\s*[\"']([^\"']+)[\"']", code):
+                target_file = self._resolve_relative_module(caller_path, m.group(2), all_js_paths, js_exts)
+                for item in m.group(1).split(","):
+                    parts = [x.strip() for x in item.strip().split(" as ")]
+                    orig = parts[0]
+                    alias = parts[-1] if parts else orig
+                    if alias:
+                        named[alias] = target_file
+            # Namespace or default ES imports: import * as ns from './mod' | import ns from './mod'
+            for m in re.finditer(r"import\s+(?:\*\s+as\s+)?([a-zA-Z_$][a-zA-Z0-9_$]*)\s+from\s*[\"']([^\"']+)[\"']", code):
+                target_file = self._resolve_relative_module(caller_path, m.group(2), all_js_paths, js_exts)
+                namespaces[m.group(1)] = target_file
+            # CommonJS require: const { a } = require('./mod') or const ns = require('./mod')
+            for m in re.finditer(r"(?:const|let|var)\s*\{([^}]+)\}\s*=\s*require\s*\(\s*[\"']([^\"']+)[\"']\s*\)", code):
+                target_file = self._resolve_relative_module(caller_path, m.group(2), all_js_paths, js_exts)
+                for item in m.group(1).split(","):
+                    name = item.strip().split(":")[-1].strip()
                     if name:
-                        imported.add(name)
+                        named[name] = target_file
+            for m in re.finditer(r"(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*require\s*\(\s*[\"']([^\"']+)[\"']\s*\)", code):
+                target_file = self._resolve_relative_module(caller_path, m.group(2), all_js_paths, js_exts)
+                namespaces[m.group(1)] = target_file
+            return named, namespaces
+
+        def _match_js_sink(fname: str, target_file: Optional[str], caller_file: str) -> Optional[Dict[str, Any]]:
+            if target_file and (target_file, fname) in js_sinks:
+                return js_sinks[(target_file, fname)]
+            for (sfile, sfname), meta in js_sinks.items():
+                if sfname == fname and sfile != caller_file and target_file is None:
+                    return meta
+            return None
+
+        # Pass 1b: Transitive JS/TS forwarding wrappers (up to 2 hops)
+        wrapper_fn_lines: Dict[str, Set[int]] = {}
+        for _ in range(2):
+            added = False
+            for (fpath, fname), (start_ln, end_ln, params, body_text) in js_funcs.items():
+                if (fpath, fname) in js_sinks:
+                    continue
+                named_imp, ns_imp = _collect_js_imports(fpath, file_contents[fpath])
+                for offset, bline in enumerate(body_text.splitlines()):
+                    for m in re.finditer(r"(?:([a-zA-Z_$][a-zA-Z0-9_$]*)\.)?([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(", bline):
+                        ns_name, call_name = m.group(1), m.group(2)
+                        target_file = ns_imp.get(ns_name) if ns_name else named_imp.get(call_name)
+                        if ns_name and ns_name not in ns_imp:
+                            continue
+                        if not ns_name and call_name not in named_imp:
+                            continue
+                        target_sink = _match_js_sink(call_name, target_file, fpath)
+                        if not target_sink:
+                            continue
+                        args = self._extract_call_args(bline, m.end() - 1)
+                        if not args:
+                            continue
+                        p_idx = target_sink["params"].index(target_sink["sink_param"]) if target_sink["sink_param"] in target_sink["params"] else 0
+                        if p_idx < len(args):
+                            arg_expr = args[p_idx]
+                            matched_p = next((p for p in params if re.search(rf"\b{re.escape(p)}\b", arg_expr)), None)
+                            if matched_p:
+                                js_sinks[(fpath, fname)] = {
+                                    "file": fpath,
+                                    "func": fname,
+                                    "sink_line": target_sink["sink_line"],
+                                    "sink_type": target_sink["sink_type"],
+                                    "cwe_id": target_sink["cwe_id"],
+                                    "sink_snippet": target_sink["sink_snippet"],
+                                    "sink_param": matched_p,
+                                    "params": params,
+                                    "ultimate_file": target_sink["ultimate_file"],
+                                    "ultimate_func": target_sink["ultimate_func"],
+                                }
+                                if not re.search(r"\b(?:req|request|params|searchParams|body|query)\b", body_text):
+                                    wrapper_fn_lines.setdefault(fpath, set()).update(range(start_ln, end_ln + 1))
+                                added = True
+                                break
+                    if (fpath, fname) in js_sinks:
+                        break
+            if not added:
+                break
+
+        # Pass 2: Caller trace across JS/TS files
+        seen_keys: Set[Tuple[str, int, str, int]] = set()
+        for fpath in sorted(all_js_paths):
+            code = file_contents[fpath]
+            lines = code.splitlines()
+            named_imp, ns_imp = _collect_js_imports(fpath, code)
+            if not named_imp and not ns_imp:
+                continue
+            const_literals: Set[str] = set()
+            for m in re.finditer(r"\b(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*(?:[\"'][^\"']*[\"']|\d+|true|false|null|undefined)\s*;?", code):
+                const_literals.add(m.group(1))
+            skip_lines = wrapper_fn_lines.get(fpath, set())
 
             for idx, line in enumerate(lines, 1):
-                for fname, (sfile, sline, stype, cwe, ssnip, _params) in js_sinks.items():
-                    if sfile == fpath or fname not in imported:
+                if idx in skip_lines:
+                    continue
+                for m in re.finditer(r"(?:([a-zA-Z_$][a-zA-Z0-9_$]*)\.)?([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(", line):
+                    ns_name, call_name = m.group(1), m.group(2)
+                    if ns_name:
+                        if ns_name not in ns_imp:
+                            continue
+                        target_file = ns_imp[ns_name]
+                    else:
+                        if call_name not in named_imp:
+                            continue
+                        target_file = named_imp[call_name]
+
+                    meta = _match_js_sink(call_name, target_file, fpath)
+                    if not meta:
                         continue
-                    cm = re.search(rf"\b{re.escape(fname)}\s*\(\s*([^)]+)\)", line)
-                    if cm:
-                        arg_expr = cm.group(1).strip()
-                        # Ignore pure string/number constants
-                        if not re.match(r"^(?:[\"'][^\"']*[\"']|\d+|true|false|null)$", arg_expr):
-                            findings.append(CrossFileTaintFinding(
-                                severity="CRITICAL",
-                                category=f"Cross-File Inter-Procedural {stype} Injection (JS/TS Taint Trace)",
-                                source_file=fpath,
-                                source_line=idx,
-                                call_file=fpath,
-                                call_line=idx,
-                                sink_file=sfile,
-                                sink_line=sline,
-                                sink_function=fname,
-                                tainted_param=_params[0],
-                                cwe_id=cwe,
-                                explanation=(
-                                    f"Untrusted argument '{arg_expr}' in '{fpath}:{idx}' is passed into imported function "
-                                    f"'{fname}()' and reaches a {stype} sink in '{sfile}:{sline}'."
-                                ),
-                                source_snippet=line.strip(),
-                                sink_snippet=ssnip,
-                                remediation_patch=(
-                                    f"// In {fpath}: Validate input before calling {fname}()\n"
-                                    f"// In {sfile}: Use parameterized or sanitized sink API"
-                                ),
-                            ))
+                    args = self._extract_call_args(line, m.end() - 1)
+                    if not args:
+                        continue
+                    p_idx = meta["params"].index(meta["sink_param"]) if meta["sink_param"] in meta["params"] else 0
+                    if p_idx >= len(args):
+                        continue
+                    arg_expr = args[p_idx].strip()
+                    if (
+                        re.match(r"^(?:[\"'][^\"']*[\"']|`[^`$]*`|\d+|true|false|null|undefined)$", arg_expr)
+                        or arg_expr in const_literals
+                        or re.match(r"^(?:Number|parseInt|parseFloat|Boolean|encodeURIComponent|DOMPurify\.sanitize)\s*\(", arg_expr)
+                    ):
+                        continue
+
+                    u_file = meta["ultimate_file"]
+                    u_line = meta["sink_line"]
+                    key = (fpath, idx, u_file, u_line)
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    via = f" via wrapper '{call_name}()' in '{meta['file']}'" if u_file != meta["file"] else f" into imported function '{call_name}()'"
+                    findings.append(CrossFileTaintFinding(
+                        severity="CRITICAL",
+                        category=f"Cross-File Inter-Procedural {meta['sink_type']} Injection (JS/TS Taint Trace)",
+                        source_file=fpath,
+                        source_line=idx,
+                        call_file=fpath,
+                        call_line=idx,
+                        sink_file=u_file,
+                        sink_line=u_line,
+                        sink_function=meta["ultimate_func"],
+                        tainted_param=meta["sink_param"],
+                        cwe_id=meta["cwe_id"],
+                        explanation=(
+                            f"Untrusted argument '{arg_expr}' in '{fpath}:{idx}' flows{via} "
+                            f"and reaches a {meta['sink_type']} sink in '{u_file}:{u_line}'."
+                        ),
+                        source_snippet=line.strip(),
+                        sink_snippet=meta["sink_snippet"],
+                        remediation_patch=(
+                            f"// In {fpath}: Validate input before calling {call_name}()\n"
+                            f"// In {u_file}: Use parameterized or sanitized sink API"
+                        ),
+                    ))
+        return findings
+
+    def _scan_go_cross_file(self, file_contents: Dict[str, str]) -> List[CrossFileTaintFinding]:
+        """Inter-procedural cross-file & multi-hop taint analyzer for Go packages."""
+        go_paths = sorted(p for p in file_contents if p.lower().endswith(".go"))
+        if len(go_paths) < 2:
+            return []
+
+        ignore_params = {"db", "tx", "gormDB", "ctx", "w", "r", "c", "req", "res", "logger", "log"}
+        pkg_by_file: Dict[str, str] = {}
+        imports_by_file: Dict[str, Dict[str, str]] = {}
+        consts_by_file: Dict[str, Set[str]] = {}
+        sanitized_by_file: Dict[str, Set[str]] = {}
+        # (fpath, func_name) -> (start_line, end_line, params, body_lines)
+        go_funcs: Dict[Tuple[str, str], Tuple[int, int, List[str], List[str]]] = {}
+        # (fpath, func_name) -> sink metadata
+        go_sinks: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+        def _parse_go_params(raw: str) -> List[str]:
+            names: List[str] = []
+            pending: List[str] = []
+            for part in raw.split(","):
+                tokens = part.strip().split()
+                if not tokens:
+                    continue
+                if len(tokens) == 1:
+                    pending.append(tokens[0])
+                else:
+                    pending.append(tokens[0])
+                    names.extend(pending)
+                    pending = []
+            if pending:
+                names.extend(pending)
+            return [n.lstrip("*") for n in names if n and n != "_"]
+
+        def _parse_go_imports(code: str) -> Dict[str, str]:
+            imps: Dict[str, str] = {}
+            for m in re.finditer(r'^\s*import\s+(?:([a-zA-Z_][a-zA-Z0-9_]*|\.)\s+)?"([^"]+)"', code, re.MULTILINE):
+                path = m.group(2)
+                alias = m.group(1) or path.rsplit("/", 1)[-1]
+                imps[alias] = path
+            for blk in re.finditer(r'import\s*\((.*?)\)', code, re.DOTALL):
+                for line in blk.group(1).splitlines():
+                    lm = re.match(r'^\s*(?:([a-zA-Z_][a-zA-Z0-9_]*|\.)\s+)?"([^"]+)"', line)
+                    if lm:
+                        path = lm.group(2)
+                        alias = lm.group(1) or path.rsplit("/", 1)[-1]
+                        imps[alias] = path
+            return imps
+
+        def _extract_go_functions(code: str) -> List[Tuple[str, int, int, List[str], List[str]]]:
+            lines = code.splitlines()
+            results: List[Tuple[str, int, int, List[str], List[str]]] = []
+            fn_hdr = re.compile(r'^\s*func\s+(?:\([^)]+\)\s*)?([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([^)]*)\)')
+            i = 0
+            while i < len(lines):
+                m = fn_hdr.match(lines[i])
+                if not m:
+                    i += 1
+                    continue
+                fname = m.group(1)
+                params = _parse_go_params(m.group(2))
+                depth = 0
+                opened = False
+                end_i = i
+                for j in range(i, len(lines)):
+                    depth += lines[j].count("{") - lines[j].count("}")
+                    if "{" in lines[j]:
+                        opened = True
+                    if opened and depth <= 0:
+                        end_i = j
+                        break
+                    end_i = j
+                results.append((fname, i + 1, end_i + 1, params, lines[i : end_i + 1]))
+                i = end_i + 1
+            return results
+
+        # Pass 1a: Index Go packages, imports, constants, sanitizers, and direct sinks
+        for fpath in go_paths:
+            code = file_contents[fpath]
+            pm = re.search(r'^\s*package\s+([a-zA-Z_][a-zA-Z0-9_]*)', code, re.MULTILINE)
+            pkg_by_file[fpath] = pm.group(1) if pm else Path(fpath).parent.name
+            imports_by_file[fpath] = _parse_go_imports(code)
+            sanitized_by_file[fpath] = extract_go_sanitized_vars(code)
+            consts: Set[str] = set()
+            for cm in re.finditer(r'^\s*const\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=', code, re.MULTILINE):
+                consts.add(cm.group(1))
+            consts_by_file[fpath] = consts
+
+            for fname, start_ln, end_ln, params, body_lines in _extract_go_functions(code):
+                go_funcs[(fpath, fname)] = (start_ln, end_ln, params, body_lines)
+                body_code = "\n".join(body_lines)
+                fn_sanitized = extract_go_sanitized_vars(body_code)
+                candidate_params = [p for p in params if p not in ignore_params and p not in fn_sanitized]
+                if not candidate_params:
+                    continue
+
+                for p in candidate_params:
+                    sink_hit = None
+                    for offset, bline in enumerate(body_lines):
+                        if bline.strip().startswith("//") or not re.search(rf"\b{re.escape(p)}\b", bline):
+                            continue
+                        if _go_expr_sanitized(bline, fn_sanitized):
+                            continue
+                        ln = start_ln + offset
+                        if re.search(r"\.(?:Query|Exec|QueryRow|QueryContext|ExecContext|QueryRowContext|Raw)\s*\(", bline) and (
+                            "fmt.Sprintf" in bline or "+" in bline
+                        ):
+                            sink_hit = (ln, "SQL", "CWE-89", bline.strip())
+                            break
+                        if re.search(r"\bexec\.Command(?:Context)?\s*\(", bline) and (
+                            re.search(r'["`\'](?:-c|sh|bash|cmd)["`\']', bline) or "fmt.Sprintf" in bline
+                        ):
+                            sink_hit = (ln, "Command", "CWE-78", bline.strip())
+                            break
+                        if re.search(r"\bhttp\.(?:Get|Post|Head|NewRequest(?:WithContext)?)\s*\(", bline):
+                            sink_hit = (ln, "SSRF", "CWE-918", bline.strip())
+                            break
+                        if re.search(r"\b(?:os\.(?:Open|ReadFile|Create|WriteFile)|ioutil\.ReadFile|http\.ServeFile)\s*\(", bline):
+                            sink_hit = (ln, "Path Traversal", "CWE-22", bline.strip())
+                            break
+                    if sink_hit:
+                        go_sinks[(fpath, fname)] = {
+                            "file": fpath,
+                            "pkg": pkg_by_file[fpath],
+                            "func": fname,
+                            "sink_line": sink_hit[0],
+                            "sink_type": sink_hit[1],
+                            "cwe_id": sink_hit[2],
+                            "sink_snippet": sink_hit[3],
+                            "sink_param": p,
+                            "params": params,
+                            "ultimate_file": fpath,
+                            "ultimate_func": fname,
+                        }
+                        break
+
+        if not go_sinks:
+            return []
+
+        def _resolve_go_sink(caller_file: str, pkg_alias: Optional[str], fname: str) -> Optional[Dict[str, Any]]:
+            caller_pkg = pkg_by_file.get(caller_file, "")
+            caller_imps = imports_by_file.get(caller_file, {})
+            if pkg_alias:
+                imp_path = caller_imps.get(pkg_alias)
+                for (sfile, sfname), meta in go_sinks.items():
+                    if sfname != fname or sfile == caller_file:
+                        continue
+                    sdir = Path(sfile).parent.as_posix()
+                    spkg = meta["pkg"]
+                    if imp_path and (imp_path == sdir or imp_path.endswith("/" + sdir) or imp_path.rsplit("/", 1)[-1] == spkg):
+                        return meta
+                    if pkg_alias == spkg:
+                        return meta
+                return None
+            # Same-package or dot-imported call
+            for (sfile, sfname), meta in go_sinks.items():
+                if sfname == fname and sfile != caller_file:
+                    if meta["pkg"] == caller_pkg or "." in caller_imps:
+                        return meta
+            return None
+
+        # Pass 1b: Transitive Go wrappers (e.g. handler -> service -> repo)
+        wrapper_lines_by_file: Dict[str, Set[int]] = {}
+        for _ in range(3):
+            added = False
+            for (fpath, fname), (start_ln, end_ln, params, body_lines) in go_funcs.items():
+                if (fpath, fname) in go_sinks or not params:
+                    continue
+                body_code = "\n".join(body_lines)
+                for offset, bline in enumerate(body_lines):
+                    for m in re.finditer(r"\b(?:([a-zA-Z_][a-zA-Z0-9_]*)\.)?([A-Z][a-zA-Z0-9_]*)\s*\(", bline):
+                        pkg_alias, callee = m.group(1), m.group(2)
+                        target = _resolve_go_sink(fpath, pkg_alias, callee)
+                        if not target:
+                            continue
+                        args = self._extract_call_args(bline, m.end() - 1)
+                        if not args:
+                            continue
+                        p_idx = target["params"].index(target["sink_param"]) if target["sink_param"] in target["params"] else 0
+                        if p_idx < len(args):
+                            arg_expr = args[p_idx]
+                            matched_p = next(
+                                (p for p in params if p not in ignore_params and re.search(rf"\b{re.escape(p)}\b", arg_expr)),
+                                None,
+                            )
+                            if matched_p:
+                                go_sinks[(fpath, fname)] = {
+                                    "file": fpath,
+                                    "pkg": pkg_by_file[fpath],
+                                    "func": fname,
+                                    "sink_line": target["sink_line"],
+                                    "sink_type": target["sink_type"],
+                                    "cwe_id": target["cwe_id"],
+                                    "sink_snippet": target["sink_snippet"],
+                                    "sink_param": matched_p,
+                                    "params": params,
+                                    "ultimate_file": target["ultimate_file"],
+                                    "ultimate_func": target["ultimate_func"],
+                                }
+                                if not re.search(r"\.(?:Query|Param|FormValue|PostFormValue|URL\.Query|Header\.Get|BindJSON)\b", body_code):
+                                    wrapper_lines_by_file.setdefault(fpath, set()).update(range(start_ln, end_ln + 1))
+                                added = True
+                                break
+                    if (fpath, fname) in go_sinks:
+                        break
+            if not added:
+                break
+
+        # Pass 2: Caller trace across Go files
+        findings: List[CrossFileTaintFinding] = []
+        seen_keys: Set[Tuple[str, int, str, int]] = set()
+        for fpath in go_paths:
+            code = file_contents[fpath]
+            lines = code.splitlines()
+            consts = consts_by_file.get(fpath, set())
+            sanitized = sanitized_by_file.get(fpath, set())
+            skip_lines = wrapper_lines_by_file.get(fpath, set())
+
+            for idx, line in enumerate(lines, 1):
+                if idx in skip_lines or line.strip().startswith("//"):
+                    continue
+                for m in re.finditer(r"\b(?:([a-zA-Z_][a-zA-Z0-9_]*)\.)?([A-Z][a-zA-Z0-9_]*)\s*\(", line):
+                    pkg_alias, callee = m.group(1), m.group(2)
+                    meta = _resolve_go_sink(fpath, pkg_alias, callee)
+                    if not meta:
+                        continue
+                    args = self._extract_call_args(line, m.end() - 1)
+                    if not args:
+                        continue
+                    p_idx = meta["params"].index(meta["sink_param"]) if meta["sink_param"] in meta["params"] else 0
+                    if p_idx >= len(args):
+                        continue
+                    arg_expr = args[p_idx].strip()
+                    if (
+                        re.match(r'^(?:"[^"]*"|`[^`]*`|\d+|true|false|nil)$', arg_expr)
+                        or arg_expr in consts
+                        or _go_expr_sanitized(arg_expr, sanitized)
+                    ):
+                        continue
+
+                    u_file = meta["ultimate_file"]
+                    u_line = meta["sink_line"]
+                    key = (fpath, idx, u_file, u_line)
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    via = (
+                        f" via wrapper '{callee}()' in '{meta['file']}'"
+                        if u_file != meta["file"]
+                        else f" into '{meta['pkg']}.{callee}()'"
+                    )
+                    findings.append(CrossFileTaintFinding(
+                        severity="CRITICAL",
+                        category=f"Cross-File Inter-Procedural {meta['sink_type']} Injection (Go Taint Trace)",
+                        source_file=fpath,
+                        source_line=idx,
+                        call_file=fpath,
+                        call_line=idx,
+                        sink_file=u_file,
+                        sink_line=u_line,
+                        sink_function=meta["ultimate_func"],
+                        tainted_param=meta["sink_param"],
+                        cwe_id=meta["cwe_id"],
+                        explanation=(
+                            f"Untrusted argument '{arg_expr}' in '{fpath}:{idx}' flows{via} "
+                            f"and reaches a {meta['sink_type']} sink in '{u_file}:{u_line}'."
+                        ),
+                        source_snippet=line.strip(),
+                        sink_snippet=meta["sink_snippet"],
+                        remediation_patch=(
+                            f"// In {fpath}: Validate or sanitize input before calling {callee}()\n"
+                            f"// In {u_file}: Use parameterized SQL placeholders ($1/?) or allowlisted URLs"
+                        ),
+                    ))
         return findings
 
     def _is_argument_tainted(self, arg_node: ast.AST, const_vars: Optional[Set[str]] = None) -> bool:
