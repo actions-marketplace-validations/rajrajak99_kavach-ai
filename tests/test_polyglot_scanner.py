@@ -121,3 +121,88 @@ resource "aws_security_group" "outbound_only" {
 """
     assert len(tf_scanner.scan_code(safe_tf, "safe.tf")) == 0
 
+
+def test_go_scanner_cwe_coverage_and_sanitizers():
+    """Verify positive detection and sanitizer allowlists for Go CWE-22/78/79/89/918."""
+    go_scanner = GoScanner()
+
+    safe_sqli = """package main
+import "database/sql"
+func safeQuery(db *sql.DB, id string) {
+    db.Query("SELECT name FROM users WHERE id = $1", id)
+}
+"""
+    assert go_scanner.scan_code(safe_sqli, "safe_db.go") == []
+
+    safe_go = """package main
+import (
+    "html"
+    "net/http"
+    "os"
+    "os/exec"
+    "path/filepath"
+    "github.com/gin-gonic/gin"
+)
+
+func safeHandlers(c *gin.Context) {
+    cmd := c.Query("cmd")
+    allowed := map[string]bool{"status": true, "uptime": true}
+    if !allowed[cmd] {
+        return
+    }
+    exec.Command("sh", "-c", cmd)
+
+    cleanPath := filepath.Base(c.Query("file"))
+    os.ReadFile(filepath.Join("/var/data", cleanPath))
+
+    targetURL := c.Query("url")
+    allowlist := map[string]bool{"https://api.example.com/health": true}
+    if !allowlist[targetURL] {
+        return
+    }
+    http.NewRequest("GET", targetURL, nil)
+
+    escaped := html.EscapeString(c.Query("name"))
+    htmlOut := "<div>" + escaped + "</div>"
+    c.Data(200, "text/html", []byte(htmlOut))
+}
+"""
+    assert go_scanner.scan_code(safe_go, "safe_handlers.go") == []
+
+    unsafe_go = """package main
+import (
+    "bytes"
+    "database/sql"
+    "net/http"
+    "os"
+    "os/exec"
+    "path/filepath"
+    "text/template"
+    "github.com/gin-gonic/gin"
+)
+
+func unsafeHandlers(c *gin.Context, db *sql.DB) {
+    raw := c.Query("q")
+    db.Query("SELECT * FROM users WHERE name = '" + raw + "'")
+    exec.Command("sh", "-c", raw)
+    os.ReadFile(filepath.Join("/var/data", raw))
+    http.NewRequest("GET", raw, nil)
+
+    htmlOut := "<div>" + raw + "</div>"
+    c.Data(200, "text/html", []byte(htmlOut))
+
+    var bioPage bytes.Buffer
+    tpl, _ := template.New("raw").Parse("<div>" + raw + "</div>")
+    tpl.Execute(&bioPage, nil)
+    c.Data(200, "text/html", bioPage.Bytes())
+}
+"""
+    unsafe_findings = go_scanner.scan_code(unsafe_go, "unsafe_handlers.go")
+    cwes = {f.cwe_id for f in unsafe_findings}
+    assert "CWE-89" in cwes
+    assert "CWE-78" in cwes
+    assert "CWE-22" in cwes
+    assert "CWE-918" in cwes
+    assert "CWE-79" in cwes
+
+

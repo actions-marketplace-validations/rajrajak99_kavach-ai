@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import Header from "@/components/Header";
 import Scorecard from "@/components/Scorecard";
@@ -30,6 +30,9 @@ import {
   Infinity as InfinityIcon,
   BadgeCheck,
   Lock,
+  Share2,
+  Download,
+  Check,
 } from "lucide-react";
 
 // Dynamically import Monaco Editor to avoid SSR window issues
@@ -167,6 +170,8 @@ export default function Home() {
   const [isScanningRepo, setIsScanningRepo] = useState(false);
   const [repoError, setRepoError] = useState<string | null>(null);
   const [repoScanResult, setRepoScanResult] = useState<any>(null);
+  const [copiedRepoShare, setCopiedRepoShare] = useState(false);
+  const autoScannedRepoRef = useRef(false);
 
   const VIEW_TITLES: Record<ViewType, string> = {
     inspector: "Code Inspector",
@@ -276,10 +281,68 @@ export default function Home() {
     setScanResult(CLEAN_SCAN_RESULT);
   };
 
-  // Initial scan on page load
+  // Initial scan on page load (plus optional ?repo=owner/repo share link auto-scan)
   useEffect(() => {
     runScan(code, filename);
+    if (!autoScannedRepoRef.current && typeof window !== "undefined") {
+      autoScannedRepoRef.current = true;
+      const params = new URLSearchParams(window.location.search);
+      const qRepo = params.get("repo");
+      if (qRepo && qRepo.trim()) {
+        handleScanRepo(qRepo.trim());
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runScan]);
+
+  const handleCopyRepoShareLink = () => {
+    if (!repoScanResult?.repo || typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}/?repo=${encodeURIComponent(
+      `${repoScanResult.repo.owner}/${repoScanResult.repo.repo}`
+    )}`;
+    navigator.clipboard?.writeText(shareUrl);
+    setCopiedRepoShare(true);
+    setTimeout(() => setCopiedRepoShare(false), 2000);
+  };
+
+  const handleDownloadRepoReport = () => {
+    if (!repoScanResult?.repo) return;
+    const {
+      repo,
+      status,
+      posture: repPosture,
+      metrics: repMetrics,
+      findings: repFindings,
+      cross_file_findings: repCf,
+    } = repoScanResult;
+    const md =
+      `# Kavach AI Repository Security Scorecard\n\n` +
+      `- **Repository:** ${repo.owner}/${repo.repo}\n` +
+      `- **Status:** ${status} (Score ${repPosture.score}/100, Grade ${repPosture.grade})\n` +
+      `- **Files Scanned:** ${repo.files_scanned} in ${repoScanResult.latency_ms} ms\n` +
+      `- **Findings:** ${repMetrics.total} (${repMetrics.critical} Critical, ${repMetrics.security} High/Security)\n\n` +
+      `## Cross-File Traces (${repCf?.length || 0})\n` +
+      (repCf
+        ?.map(
+          (c: any) =>
+            `- **${c.cwe_id}** \`${c.source_file}:${c.source_line}\` -> \`${c.sink_file}:${c.sink_line}\`: ${c.explanation}`
+        )
+        .join("\n") || "None") +
+      `\n\n## Findings\n` +
+      (repFindings
+        ?.map(
+          (f: any) =>
+            `- **[${f.severity}] ${f.cwe_id} ${f.category}** — \`${f.file_path}:L${f.line_number}\`\n  \`${f.problem_code}\``
+        )
+        .join("\n") || "Zero findings.");
+    const blob = new Blob([md], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${repo.owner}_${repo.repo}_kavach_audit.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Debounced live scan as user types or pastes code
   const [liveAutoScan, setLiveAutoScan] = useState(true);
@@ -734,7 +797,7 @@ ${f.fixed_code}
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-3 shrink-0 font-mono text-xs">
+                      <div className="flex items-center gap-3 shrink-0 font-mono text-xs flex-wrap">
                         <div className="px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 text-center">
                           <div className="text-red-300 font-bold text-sm">{repoScanResult.metrics.critical}</div>
                           <div className="text-[10px] text-slate-400">CRITICAL</div>
@@ -747,6 +810,26 @@ ${f.fixed_code}
                           <div className="text-white font-bold text-sm">{repoScanResult.metrics.total}</div>
                           <div className="text-[10px] text-slate-400">TOTAL</div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyRepoShareLink}
+                          className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-slate-200 flex items-center gap-1.5 transition-colors"
+                        >
+                          {copiedRepoShare ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Share2 className="w-3.5 h-3.5 text-sky-300" />
+                          )}
+                          <span>{copiedRepoShare ? "Copied!" : "Share"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadRepoReport}
+                          className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 flex items-center gap-1.5 transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Export .md</span>
+                        </button>
                       </div>
                     </div>
 

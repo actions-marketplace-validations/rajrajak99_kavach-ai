@@ -115,9 +115,9 @@ def extract_go_sanitized_vars(code: str) -> Set[str]:
             sanitized.add(m_pref.group(1))
 
     # 4. Propagate variable aliases and template.Execute(&buf, sanitizedVar) (2 passes)
-    for _ in range(2):
+    for _ in range(3):
         for m in re.finditer(
-            r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*:?=\s*([a-zA-Z_][a-zA-Z0-9_]*)\b",
+            r'\b([a-zA-Z_][a-zA-Z0-9_]*)\s*:?=\s*(?:"[^"]*"\s*\+\s*)?([a-zA-Z_][a-zA-Z0-9_]*)\b',
             code,
         ):
             if m.group(2) in sanitized:
@@ -150,7 +150,8 @@ def _go_expr_sanitized(expr: str, sanitized: Set[str]) -> bool:
     )
     s = inline_go_san.sub(" __SANITIZED__ ", s)
     s = re.sub(r'`[^`]*`|"[^"]*"', " ", s)
-    s = re.sub(r"(?:[a-zA-Z_][a-zA-Z0-9_]*\.)*[a-zA-Z_][a-zA-Z0-9_]*\s*\(", "(", s)
+    s = re.sub(r"\.[a-zA-Z_][a-zA-Z0-9_]*\s*\(\s*\)", "", s)
+    s = re.sub(r"(?:[a-zA-Z_][a-zA-Z0-9_]*\.)+[a-zA-Z_][a-zA-Z0-9_]*\s*\(", "(", s)
     s = re.sub(r"\.[a-zA-Z_][a-zA-Z0-9_]*", " ", s)
     idents = re.findall(r"\b([a-zA-Z_][a-zA-Z0-9_]*)\b", s)
     ignore = {
@@ -190,12 +191,12 @@ class GoScanner:
 
     SSRF_PATTERNS = [
         re.compile(r"""\bhttp\.(?:Get|Post|Head)\s*\(\s*([^,)]+)"""),
-        re.compile(r"""\bhttp\.NewRequest(?:WithContext)?\s*\(\s*[^,]+,\s*[^,]+,\s*([^,)]+)"""),
+        re.compile(r"""\bhttp\.NewRequest(?:WithContext)?\s*\(\s*[^,]+,\s*([^,)]+)"""),
     ]
 
     XSS_PATTERNS = [
-        re.compile(r"""\bc\.Data\s*\(\s*\d+\s*,\s*["']text/html[^"']*["']\s*,\s*([^)]+)\)"""),
-        re.compile(r"""\bfmt\.Fprintf\s*\(\s*w\s*,\s*["'`][^"'`]*<[^"'`]*["'`]\s*,\s*([^)]+)\)"""),
+        re.compile(r"""\bc\.Data\s*\(\s*\d+\s*,\s*["']text/html[^"']*["']\s*,\s*(.+)\)"""),
+        re.compile(r"""\bfmt\.Fprintf\s*\(\s*w\s*,\s*["'`][^"'`]*<[^"'`]*["'`]\s*,\s*(.+)\)"""),
     ]
 
     SECRET_PATTERNS = [
@@ -310,7 +311,8 @@ class GoScanner:
             # LDAP Injection (CWE-90)
             if "ldap.NewSearchRequest" in line:
                 window = " ".join(lines[idx - 1 : min(len(lines), idx + 4)])
-                if ("fmt.Sprintf" in window or "+" in window) and not _go_expr_sanitized(window, sanitized):
+                flt_part = re.search(r'(?:"[^"]*"\s*\+\s*[a-zA-Z_][a-zA-Z0-9_]*[^,)]*|fmt\.Sprintf\s*\([^)]+\))', window)
+                if flt_part and not _go_expr_sanitized(flt_part.group(0), sanitized):
                     _add(idx, "HIGH", "LDAP_INJECTION", "CWE-90",
                          "LDAP Injection via unescaped filter.", "ldap.EscapeFilter(userInput)")
 
