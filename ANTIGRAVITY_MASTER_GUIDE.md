@@ -43,11 +43,10 @@ Antigravity may run these locally without waiting, as long as they stay inside t
 
 ## 3. 24/7 Background Architecture (Cloud + Local)
 
-1. **Cloud Background (`.github/workflows/daily_radar.yml` — Commit `b660efa`):**
+1. **Cloud Background (`.github/workflows/daily_radar.yml` — Live on `main` at Commit `c183f40`):**
 
    * `scripts/daily_radar.py` queries active public repos (`stars:>=20 size:<50000 archived:false fork:false`), downloads bounded `codeload.github.com` tarballs (20 MB cap), and runs `DiffParser + SurgicalAnalyzer` in strictly read-only mode.
    * `daily_radar.yml` runs daily at `03:30 UTC` (`09:00 AM IST`) and opens a `[Daily Radar]` review issue on `rajrajak99/kavach-ai`.
-   * *Push Blocker Note:* Pushing `.github/workflows/daily_radar.yml` requires a GitHub PAT with the `workflow` scope (or creating the file directly in the GitHub Web UI).
 
 2. **Local Background (Antigravity `/schedule` or Windows Task Scheduler):**
 
@@ -76,8 +75,8 @@ Antigravity may run these locally without waiting, as long as they stay inside t
   2. Fixed the JavaScript Ed25519 parsing bug (`split("-", 3)`) using `indexOf` on the first two hyphens so `-` characters inside Base64URL payloads are preserved.
   3. Added `kavach-web/tests/license.test.mjs` (`node --test`) verifying production fail-closed behavior, Base64URL `-` payload parsing, fake-key rejection, and `claim_pilot` + `activate`.
 
-* [ ] **Priority 2 — Align Pricing & Live Checkout (`kavach-web/components/PricingView.tsx`, `app.py`):**
-  * Align tier pricing cleanly (`$19/mo` Pro Indie, `$49/mo` Founding Team / `$99/mo` Growth Team, `$499/mo` Global Enterprise) and replace Gmail/mailto compose CTAs with live Polar.sh / Dodo Payments / Razorpay checkout URLs when provided.
+* [x] **Priority 2 (Code Ready; Awaiting Hosted Checkout URLs) — Align Pricing & Live Checkout (`kavach-web/components/PricingView.tsx`, `app.py`):**
+  * Aligned tier pricing cleanly across Next.js and Streamlit (`$19/mo` Pro Indie, `$49/mo` Founding Team, `$499/mo` Global Enterprise) and wired `NEXT_PUBLIC_CHECKOUT_PRO_URL`, `NEXT_PUBLIC_CHECKOUT_TEAM_URL` / `NEXT_PUBLIC_CHECKOUT_GROWTH_URL`, and `NEXT_PUBLIC_CHECKOUT_ENTERPRISE_URL` in `PricingView.tsx` (matching `core/billing.py` in `app.py`) with 1-click email/invoice fallback only when unset. Once live Polar.sh / Dodo Payments / Razorpay URLs are generated, add them to Vercel Environment Variables and redeploy.
 
 * [ ] **Priority 3 — Cross-File Taint Engine Expansion (`core/project_scanner.py`):**
   * Extend multi-hop taint tracking beyond Python + JS/TS (`ProjectASTScanner`) to **Go cross-file call tracking** and deeper inter-module import resolution so multi-file Go/FastAPI/Next.js repos catch multi-hop SQLi and SSRF.
