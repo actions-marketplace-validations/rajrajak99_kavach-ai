@@ -255,15 +255,15 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
   return (
     <div className="flex-1 p-5 lg:p-6 overflow-y-auto space-y-5 max-w-6xl mx-auto font-sans">
       {/* Banner */}
-      <div className="p-4 rounded-xl bg-[#111114] border border-white/[0.08] flex items-start gap-3 card-top-shine">
-        <div className="w-8 h-8 rounded-lg bg-sky-500/10 border border-sky-500/20 flex items-center justify-center shrink-0 mt-0.5">
+      <div className="p-4 rounded-2xl cyber-panel flex items-start gap-3">
+        <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0 mt-0.5">
           <Package className="w-4 h-4 text-sky-400" />
         </div>
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
-            Multi-File Project & Supply-Chain (SCA) Reachability Analyzer
+          <h3 className="text-xs font-bold uppercase tracking-wider text-white">
+            Multi-File Project &amp; Supply-Chain (SCA) Reachability Analyzer
           </h3>
-          <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
             Performs inter-procedural AST taint tracing across route handlers and database sinks, correlates manifest CVEs with AST imports to eliminate false alarms, and generates SOC 2 compliance reports.
           </p>
         </div>
@@ -272,31 +272,31 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
       {/* Upload & Demo Trigger Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* ZIP Dropzone (2 cols) */}
-        <div className="md:col-span-2 p-5 rounded-xl bg-[#09090B] border border-dashed border-white/[0.12] hover:border-sky-500/40 transition-colors flex flex-col items-center justify-center text-center cursor-pointer relative group">
+        <div className="md:col-span-2 p-5 rounded-2xl bg-[#050919]/90 border border-dashed border-sky-400/30 hover:border-sky-400/60 transition-colors flex flex-col items-center justify-center text-center cursor-pointer relative group shadow-[0_8px_24px_rgba(2,6,23,0.45)]">
           <input
             type="file"
             accept=".zip"
             onChange={handleFileUpload}
             className="absolute inset-0 opacity-0 cursor-pointer"
           />
-          <div className="w-9 h-9 rounded-full bg-white/[0.04] border border-white/[0.08] text-sky-400 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+          <div className="w-10 h-10 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
             <Upload className="w-4 h-4" />
           </div>
-          <span className="text-xs font-medium text-white mb-1">
+          <span className="text-xs font-semibold text-white mb-1">
             Upload Project ZIP archive (.zip)
           </span>
-          <span className="text-[11px] text-zinc-500">
-            Drag & drop up to 200MB • Scans Python, JS/TS, Go, C++, requirements.txt & package.json
+          <span className="text-[11px] text-slate-400">
+            Drag &amp; drop up to 200MB • Scans Python, JS/TS, Go, C++, requirements.txt &amp; package.json
           </span>
         </div>
 
         {/* Demo trigger button (1 col) */}
-        <div className="p-5 rounded-xl bg-[#111114] border border-white/[0.08] flex flex-col justify-between space-y-3 card-top-shine">
+        <div className="p-5 rounded-2xl cyber-panel-violet flex flex-col justify-between space-y-3">
           <div>
-            <span className="text-xs text-zinc-300 font-medium block mb-1">
+            <span className="text-xs text-white font-semibold block mb-1">
               Instant benchmark project:
             </span>
-            <span className="text-[11px] text-zinc-500 leading-relaxed block">
+            <span className="text-[11px] text-slate-400 leading-relaxed block">
               Pre-loaded multi-file microservice with inter-module taint flow.
             </span>
           </div>
@@ -304,9 +304,9 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
           <button
             onClick={handleRunDemo}
             disabled={isAnalyzing}
-            className="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
+            className="w-full py-2.5 rounded-xl kavach-btn-primary font-semibold text-xs transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
           >
-            <Play className="w-3.5 h-3.5 fill-zinc-950" />
+            <Play className="w-3.5 h-3.5 fill-white" />
             <span>{isAnalyzing ? "Tracing Taint Graphs..." : "Run Multi-File Demo"}</span>
           </button>
         </div>
@@ -317,71 +317,75 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
         <div className="space-y-5 animate-in fade-in duration-300">
           {/* 4 KPI Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="p-3.5 rounded-xl bg-[#111114] border border-white/[0.08] card-top-shine">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block mb-1">Files Analyzed</span>
+            <div className="p-3.5 rounded-2xl cyber-panel">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block mb-1">Files Analyzed</span>
               <span className="text-xl font-bold font-mono tabular-nums text-white block">14</span>
-              <span className="text-[11px] text-zinc-500">Multi-module AST bundle</span>
+              <span className="text-[11px] text-slate-400">Multi-module AST bundle</span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#111114] border border-white/[0.08] card-top-shine">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block mb-1">Cross-File Traces</span>
-              <span className="text-xl font-bold font-mono tabular-nums text-red-400 block">1</span>
-              <span className="text-[11px] text-zinc-500">Inter-procedural flows</span>
+            <div className="p-3.5 rounded-2xl cyber-panel">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block mb-1">Cross-File Traces</span>
+              <span className="text-xl font-bold font-mono tabular-nums text-red-400 block">{crossFileFindings.length}</span>
+              <span className="text-[11px] text-slate-400">Inter-procedural flows</span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#111114] border border-white/[0.08] card-top-shine">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block mb-1">Reachable CVEs</span>
-              <span className="text-xl font-bold font-mono tabular-nums text-red-400 block">1</span>
-              <span className="text-[11px] text-sky-400 font-medium">1 dormant filtered</span>
+            <div className="p-3.5 rounded-2xl cyber-panel">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block mb-1">Reachable CVEs</span>
+              <span className="text-xl font-bold font-mono tabular-nums text-red-400 block">
+                {scaFindings.filter((s) => s.is_reachable).length}
+              </span>
+              <span className="text-[11px] text-sky-300 font-medium">
+                {scaFindings.filter((s) => !s.is_reachable).length} dormant filtered
+              </span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#111114] border border-white/[0.08] card-top-shine">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block mb-1">CI Gate Verdict</span>
+            <div className="p-3.5 rounded-2xl cyber-panel">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block mb-1">CI Gate Verdict</span>
               <span className="text-xl font-bold font-mono text-red-400 block">BLOCKED</span>
-              <span className="text-[11px] text-zinc-500">Pre-merge policy</span>
+              <span className="text-[11px] text-slate-400">Pre-merge policy</span>
             </div>
           </div>
 
           {/* Inter-Procedural Taint Traces */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-white flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
+              <span className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
                 <span>Inter-Procedural Cross-File Taint Traces</span>
               </span>
-              <span className="text-[11px] font-mono text-zinc-500">Project: {projectName}</span>
+              <span className="text-[11px] font-mono text-slate-400">Project: {projectName}</span>
             </div>
 
             {crossFileFindings.map((cf, i) => (
-              <div key={i} className="p-4 rounded-xl bg-[#111114] border border-white/[0.08] border-l-2 border-l-red-500 space-y-3 card-top-shine">
+              <div key={i} className="p-4 rounded-2xl cyber-panel border-l-2 border-l-red-500 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/20">
+                  <span className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30">
                     CRITICAL • {cf.cwe_id}
                   </span>
-                  <span className="text-[10.5px] font-mono text-zinc-500">Trace #01</span>
+                  <span className="text-[10.5px] font-mono text-slate-400">Trace #{String(i + 1).padStart(2, "0")}</span>
                 </div>
 
                 <div>
-                  <div className="text-xs font-medium text-white mb-1">{cf.category}</div>
-                  <p className="text-xs text-zinc-400 leading-relaxed">{cf.explanation}</p>
+                  <div className="text-xs font-semibold text-white mb-1">{cf.category}</div>
+                  <p className="text-xs text-slate-400 leading-relaxed">{cf.explanation}</p>
                 </div>
 
                 {/* Origin -> Sink Visualizer */}
-                <div className="p-3 rounded-lg bg-[#09090B] border border-white/[0.08] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs font-mono">
+                <div className="p-3 rounded-xl bg-[#050917] border border-sky-400/20 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs font-mono">
                   <div className="flex-1 space-y-1">
-                    <span className="text-zinc-500 block text-[10.5px]">Caller Origin:</span>
-                    <span className="text-cyan-400 font-semibold block">{cf.source_file}:{cf.source_line}</span>
-                    <code className="text-zinc-200 block text-[11px] bg-[#111114] px-2 py-1 rounded border border-white/[0.06]">
+                    <span className="text-slate-400 block text-[10.5px]">Caller Origin:</span>
+                    <span className="text-sky-300 font-semibold block">{cf.source_file}:{cf.source_line}</span>
+                    <code className="text-slate-200 block text-[11px] bg-[#0A132C] px-2 py-1 rounded border border-white/[0.08]">
                       {cf.source_snippet}
                     </code>
                   </div>
 
-                  <ArrowRight className="w-4 h-4 text-zinc-600 shrink-0 hidden md:block" />
+                  <ArrowRight className="w-4 h-4 text-slate-500 shrink-0 hidden md:block" />
 
                   <div className="flex-1 space-y-1">
                     <span className="text-red-400 block text-[10.5px]">Sink Execution ({cf.sink_function}):</span>
                     <span className="text-red-400 font-semibold block">{cf.sink_file}:{cf.sink_line}</span>
-                    <code className="text-red-200 block text-[11px] bg-red-500/10 px-2 py-1 rounded border border-red-500/20">
+                    <code className="text-red-200 block text-[11px] bg-red-500/10 px-2 py-1 rounded border border-red-500/25">
                       {cf.sink_snippet}
                     </code>
                   </div>
@@ -392,35 +396,35 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
 
           {/* Software Composition Analysis (SCA Reachability) */}
           <div className="space-y-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-white block">
-              Software Composition Analysis (SCA) & AST Reachability
+            <span className="text-xs font-bold uppercase tracking-wider text-white block">
+              Software Composition Analysis (SCA) &amp; AST Reachability
             </span>
 
             <div className="space-y-2">
               {scaFindings.map((s, idx) => (
-                <div key={idx} className="p-3.5 rounded-xl bg-[#111114] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3 card-top-shine">
+                <div key={idx} className="p-3.5 rounded-2xl cyber-panel flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-medium text-white">{s.package_name}</span>
-                      <span className="text-[10.5px] font-mono text-zinc-500">
+                      <span className="text-xs font-semibold text-white">{s.package_name}</span>
+                      <span className="text-[10.5px] font-mono text-slate-400">
                         Installed: <code>{s.installed_version}</code> • Safe: <code>{s.fixed_version}</code>
                       </span>
                     </div>
-                    <div className="text-xs text-zinc-400 mt-1">
-                      <b className="text-zinc-200 font-mono font-normal">{s.cve_id}</b>: {s.advisory_title}
+                    <div className="text-xs text-slate-300 mt-1">
+                      <b className="text-sky-200 font-mono font-normal">{s.cve_id}</b>: {s.advisory_title}
                     </div>
-                    <div className="text-[11px] text-zinc-500 mt-0.5">
+                    <div className="text-[11px] text-slate-400 mt-0.5">
                       Callers in codebase: {s.imported_files.length ? s.imported_files.join(", ") : "None (Unimported Library)"}
                     </div>
                   </div>
 
                   <div>
                     {s.is_reachable ? (
-                      <span className="px-2 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/20 font-semibold text-[10.5px] font-mono whitespace-nowrap">
+                      <span className="px-2.5 py-1 rounded-full bg-red-500/15 text-red-300 border border-red-500/30 font-semibold text-[10.5px] font-mono whitespace-nowrap">
                         REACHABLE (Critical)
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 font-semibold text-[10.5px] font-mono whitespace-nowrap">
+                      <span className="px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30 font-semibold text-[10.5px] font-mono whitespace-nowrap">
                         ✓ DORMANT (Filtered)
                       </span>
                     )}
@@ -434,7 +438,7 @@ ${scaLines || "No vulnerable third-party dependencies detected."}
           <div className="flex justify-end pt-2">
             <button
               onClick={handleExportAudit}
-              className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold text-xs shadow-sm transition-all flex items-center gap-1.5 active:scale-[0.98]"
+              className="px-4 py-2.5 rounded-xl kavach-btn-primary font-semibold text-xs transition-all flex items-center gap-1.5 active:scale-[0.98]"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download Pre-Audit Report (.md)</span>

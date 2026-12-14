@@ -31,47 +31,47 @@ export default function Scorecard({
   const safeCvss = Number(cvssMax) || 0;
 
   return (
-    <div className="bg-[#111114] border border-white/[0.08] rounded-xl p-4 mb-4 relative overflow-hidden card-top-shine">
+    <div className="cyber-panel rounded-2xl p-4 mb-4 relative overflow-hidden">
       {/* Top Score Row */}
       <div className="flex items-center justify-between mb-3.5">
         <div className="flex items-center gap-3">
           <div
-            className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-lg font-mono tracking-tight"
+            className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg font-mono tracking-tight shadow-[0_0_16px_rgba(56,189,248,0.18)]"
             style={{
-              backgroundColor: isEmpty ? "rgba(255, 255, 255, 0.04)" : `${color}14`,
-              color: isEmpty ? "#A1A1AA" : color,
-              border: isEmpty ? "1px solid rgba(255, 255, 255, 0.08)" : `1px solid ${color}30`,
+              backgroundColor: isEmpty ? "rgba(255, 255, 255, 0.05)" : `${color}18`,
+              color: isEmpty ? "#94A3B8" : color,
+              border: isEmpty ? "1px solid rgba(56, 189, 248, 0.2)" : `1px solid ${color}45`,
             }}
           >
             {isEmpty ? "—" : grade}
           </div>
           <div>
-            <div className="text-xs font-medium text-white flex items-center gap-2">
+            <div className="text-xs font-semibold text-white flex items-center gap-2">
               <span className="font-mono tabular-nums">
                 {isEmpty ? "Security Health: Ready" : `Security Health: ${clampedScore}/100`}
               </span>
               <span
-                className="text-[10px] px-1.5 py-0.2 rounded font-mono font-semibold"
+                className="text-[10px] px-2 py-0.5 rounded-full font-mono font-semibold"
                 style={{
-                  backgroundColor: isEmpty ? "rgba(255, 255, 255, 0.04)" : `${color}14`,
-                  color: isEmpty ? "#A1A1AA" : color,
-                  border: isEmpty ? "1px solid rgba(255, 255, 255, 0.08)" : `1px solid ${color}25`,
+                  backgroundColor: isEmpty ? "rgba(56, 189, 248, 0.08)" : `${color}18`,
+                  color: isEmpty ? "#7DD3FC" : color,
+                  border: isEmpty ? "1px solid rgba(56, 189, 248, 0.25)" : `1px solid ${color}35`,
                 }}
               >
                 {isEmpty ? "STANDBY" : isPassed ? (warningCount > 0 ? "WARNING" : "PASS") : "BLOCKED"}
               </span>
             </div>
-            <p className="text-[11px] text-zinc-400 mt-0.5">
+            <p className="text-[11px] text-slate-400 mt-0.5">
               {isEmpty ? "No code loaded in editor" : gradeLabel}
             </p>
           </div>
         </div>
 
         <div className="text-right">
-          <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-mono block">CVSS v3.1</span>
+          <span className="text-[10px] text-slate-500 uppercase tracking-wider font-mono block">CVSS v3.1</span>
           <span
             className="text-xs font-mono font-bold tabular-nums"
-            style={{ color: isEmpty ? "#71717A" : color }}
+            style={{ color: isEmpty ? "#64748B" : color }}
           >
             {isEmpty ? "—" : `MAX ${safeCvss.toFixed(1)}`}
           </span>
@@ -79,9 +79,9 @@ export default function Scorecard({
       </div>
 
       {/* Progress Bar */}
-      <div className="w-full h-1 rounded-full bg-white/[0.06] overflow-hidden mb-3">
+      <div className="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden mb-3">
         <div
-          className="h-full transition-all duration-500 rounded-full"
+          className="h-full transition-all duration-500 rounded-full shadow-[0_0_10px_rgba(56,189,248,0.45)]"
           style={{
             width: isEmpty ? "0%" : `${Math.max(4, Math.min(100, clampedScore))}%`,
             backgroundColor: isEmpty ? "rgba(255, 255, 255, 0.2)" : color,
@@ -91,18 +91,18 @@ export default function Scorecard({
 
       {/* Status Alert Banner */}
       {isEmpty ? (
-        <div className="px-3 py-2 rounded-lg mb-3 flex items-center gap-2 text-xs font-medium bg-white/[0.04] border border-white/[0.08] text-zinc-400">
-          <CheckCircle2 className="w-4 h-4 text-zinc-500 shrink-0" />
-          <span>AWAITING CODE — Editor is clear. Load a demo or paste code to inspect.</span>
+        <div className="px-3 py-2 rounded-xl mb-3 flex items-center gap-2 text-xs font-medium bg-sky-500/[0.06] border border-sky-400/20 text-slate-300">
+          <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
+          <span>AWAITING CODE — Load a demo or paste code to inspect.</span>
         </div>
       ) : (
         <div
-          className={`px-3 py-2 rounded-lg mb-3 flex items-center gap-2 text-xs font-medium ${
+          className={`px-3 py-2 rounded-xl mb-3 flex items-center gap-2 text-xs font-medium ${
             !isPassed
-              ? "bg-red-500/10 border border-red-500/20 text-red-400"
+              ? "bg-red-500/10 border border-red-500/30 text-red-300"
               : warningCount > 0
-              ? "bg-amber-500/10 border border-amber-500/20 text-amber-400"
-              : "bg-sky-500/10 border border-sky-500/20 text-sky-400"
+              ? "bg-amber-500/10 border border-amber-500/30 text-amber-300"
+              : "bg-sky-500/10 border border-sky-400/30 text-sky-300"
           }`}
         >
           {!isPassed ? (
@@ -128,7 +128,7 @@ export default function Scorecard({
       <div className="grid grid-cols-3 gap-2">
         <button
           onClick={() => onDownloadReport("soc2")}
-          className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-medium text-zinc-300 hover:text-white transition-all"
+          className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#09122D] hover:bg-[#101C42] border border-amber-400/25 text-[11px] font-medium text-amber-200 hover:text-white transition-all"
         >
           <FileText className="w-3 h-3 text-amber-400" />
           <span>SOC 2 Report</span>
@@ -136,7 +136,7 @@ export default function Scorecard({
 
         <button
           onClick={() => onDownloadReport("json")}
-          className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-medium text-zinc-300 hover:text-white transition-all"
+          className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#09122D] hover:bg-[#101C42] border border-sky-400/25 text-[11px] font-medium text-sky-200 hover:text-white transition-all"
         >
           <Download className="w-3 h-3 text-sky-400" />
           <span>JSON Audit</span>
@@ -144,9 +144,9 @@ export default function Scorecard({
 
         <button
           onClick={() => onDownloadReport("summary")}
-          className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-medium text-zinc-300 hover:text-white transition-all"
+          className="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#09122D] hover:bg-[#101C42] border border-indigo-400/25 text-[11px] font-medium text-indigo-200 hover:text-white transition-all"
         >
-          <FileText className="w-3 h-3 text-sky-400" />
+          <FileText className="w-3 h-3 text-indigo-400" />
           <span>Summary (.md)</span>
         </button>
       </div>
