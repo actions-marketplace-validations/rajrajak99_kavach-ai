@@ -2,8 +2,8 @@ name: Kavach AI Daily Radar
 
 on:
   schedule:
-    # 9:00 AM IST (3:30 AM UTC) daily
-    - cron: '30 3 * * *'
+    # 9:00 AM IST (2:15 AM UTC) daily
+    - cron: '15 2 * * *'
   workflow_dispatch:
 
 permissions:
