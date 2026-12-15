@@ -84,8 +84,8 @@ Antigravity may run these locally without waiting, as long as they stay inside t
 * [x] **Priority 4 (Completed) — Hosted GitHub App Deployment Prep (`core/github_app.py`):**
   * Added stdlib `ThreadingHTTPServer` webhook & health server (`create_webhook_server`, `_read_health_status`, `main` CLI entrypoint for `python -m core.github_app`) with `GET /health` (`/healthz`, `/`) and `POST /webhook` (`/api/github/webhook`, `/`) enforcing 5 MiB payload limits and fail-closed `X-Hub-Signature-256` HMAC verification before JSON parsing (`tests/test_github_app.py`), plus `Dockerfile`, `.dockerignore`, `railway.json`, `render.yaml`, `fly.toml`, `.env.github-app.example`, and `docs/GITHUB_APP_DEPLOYMENT.md` for 1-click external org onboarding.
 
-* [ ] **Priority 5 — Weekly Quality, Benchmark & Distribution Check:**
-  * Verify `README.md` wild-bug "Hall of Fame" updates, run `scripts/benchmark_local.py`, confirm `dist/*` readiness for `twine upload` (only when PyPI token is available), and prepare `Show HN` / CTO outreach metrics.
+* [x] **Priority 5 (Completed) — Weekly Quality, Benchmark & Distribution Check:**
+  * Updated `README.md` (`164/164` tests badge, fresh `benchmark_local.py` table, `Wild-Bug Hall of Fame` for credited OSS catches, and GitHub App deployment docs index), verified `dist/` (`kavach_ai-1.6.1-py3-none-any.whl` + `kavach_ai-1.6.1.tar.gz`) readiness for `twine upload` (note: bump/rebuild recommended before PyPI upload to include Priority 3/4/calibration fixes), created `docs/SHOW_HN_OUTREACH.md`, and verified `scripts/benchmark_local.py` (`0` findings on `core/`).
 
 #### Already Completed Baseline (v1.6.1)
 

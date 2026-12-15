@@ -9,7 +9,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/rajrajak99/kavach-ai?style=social)](https://github.com/rajrajak99/kavach-ai/stargazers)
 [![Release](https://img.shields.io/github/v/release/rajrajak99/kavach-ai?color=purple)](https://github.com/rajrajak99/kavach-ai/releases)
 [![CI Status](https://github.com/rajrajak99/kavach-ai/actions/workflows/kavach.yml/badge.svg)](https://github.com/rajrajak99/kavach-ai/actions)
-[![Tests: 157/157 Passing](https://img.shields.io/badge/Tests-157%2F157%20Passing-brightgreen.svg)](tests/)
+[![Tests: 164/164 Passing](https://img.shields.io/badge/Tests-164%2F164%20Passing-brightgreen.svg)](tests/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://python.org)
 [![Web Console](https://img.shields.io/badge/Web%20Console-Live%20(Next.js)-brightgreen.svg)](https://kavach-security.vercel.app)
@@ -114,9 +114,9 @@ Measured locally on Windows 11 (`python scripts/benchmark_local.py`):
 
 | Target | Files | Lines (LOC) | Pure AST Time | End-to-End CLI Wall Time | Findings |
 |---|---|---|---|---|---|
-| `samples/enterprise_vulnerable_system.py` | 1 | 1,510 | 262.4 ms (5,755 LOC/s) | 0.934 s (exit `1`) | 9 issues detected |
-| `samples/test_network.cpp` | 1 | 24 | — | 0.521 s (exit `1`) | 4 issues detected |
-| `core/` (Kavach AI's own core modules) | 23 | 7,784 | 2,134.8 ms (3,646 LOC/s) | 4.979 s (exit `0`) | 0 findings (`PASSED`) |
+| `samples/enterprise_vulnerable_system.py` | 1 | 1,510 | 315.3 ms (4,789 LOC/s) | 0.801 s (exit `1`) | 9 issues detected |
+| `samples/test_network.cpp` | 1 | 24 | — | 0.486 s (exit `1`) | 4 issues detected |
+| `core/` (Kavach AI's own core modules) | 23 | 9,011 | 2,272.6 ms (3,965 LOC/s) | 5.912 s (exit `0`) | 0 findings (`PASSED`) |
 
 *Timings vary by CPU speed, filesystem cache, and Python startup overhead.*
 
@@ -181,11 +181,19 @@ jobs:
 2. Posts PR summary audit tables and clickable inline GitHub `suggestion` review comments directly on vulnerable lines (`CWE-89`, `CWE-798`, `CWE-78`, etc.).
 3. Fails the check when issues meet `--fail-on` severity (`CRITICAL` / `HIGH` / `ALL`).
 
-### Live Pull Request Screenshots (Public GitHub Proof)
+### Live Pull Request Screenshots & Credited OSS Catches
 
 - **Blocked Demo PR (`CWE-89` SQLi + `CWE-798` Hardcoded Secret + 1-Click Inline Suggestions):** [`rajrajak99/kavach-ai#2`](https://github.com/rajrajak99/kavach-ai/pull/2) (`3.3 ms` AST latency)
 - **Clean Python FastAPI Audit (`199 files` in `843.5 ms`):** [`rajrajak99/fastapi-ecommerce#1`](https://github.com/rajrajak99/fastapi-ecommerce/pull/1)
 - **Clean Node/Express JS Audit (`32 files` in `16.2 ms`):** [`rajrajak99/ecommerce-backend-api#1`](https://github.com/rajrajak99/ecommerce-backend-api/pull/1)
+
+#### 🏆 Wild-Bug Hall of Fame (Credited OSS Catches)
+
+| Repository | Credited Reference | Link |
+|---|---|---|
+| `adamrefaey/asynctasq` | `v2.0.0` | [`github.com/adamrefaey/asynctasq`](https://github.com/adamrefaey/asynctasq) |
+| `browser-use/browser-use` | `ec77a742` | [`github.com/browser-use/browser-use`](https://github.com/browser-use/browser-use) |
+| `profxadke/infosecNews` | `#1` | [`github.com/profxadke/infosecNews`](https://github.com/profxadke/infosecNews) |
 
 <table>
   <tr>
@@ -273,15 +281,21 @@ kavach-ai/
 │   ├── polyglot/                   # Go, TypeScript/JS, and Terraform scanners
 │   ├── sca_scanner.py              # Reachable dependency CVE analysis
 │   ├── self_healing.py             # Test-gated patch verification, imports & rollback
-│   ├── github_app.py               # Webhook diff & inline gate daemon
+│   ├── github_app.py               # Hosted HTTP webhook daemon, inline PR gate & Check Runs
 │   └── patch_validator.py          # Syntax and indentation validation
+├── docs/
+│   ├── GITHUB_APP_DEPLOYMENT.md    # Docker / Railway / Render / Fly.io GitHub App guide
+│   └── SHOW_HN_OUTREACH.md         # Verified Show HN & CTO outreach kit
+├── Dockerfile                      # Non-root container image for hosted GitHub App
+├── railway.json / render.yaml / fly.toml
 ├── samples/
 │   ├── enterprise_vulnerable_system.py
 │   ├── test_network.cpp
 │   └── vulnerable_samples.py
 ├── scripts/
-│   └── benchmark_local.py          # Reproducible local AST & CLI benchmark
-├── tests/                          # Pytest test suite (157 tests)
+│   ├── benchmark_local.py          # Reproducible local AST & CLI benchmark
+│   └── daily_radar.py              # Read-only public repo security radar
+├── tests/                          # Pytest test suite (164 tests)
 ├── pyproject.toml
 ├── setup.py
 └── LICENSE                         # Apache License 2.0
