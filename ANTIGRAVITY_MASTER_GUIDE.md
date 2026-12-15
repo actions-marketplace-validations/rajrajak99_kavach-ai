@@ -81,11 +81,11 @@ Antigravity may run these locally without waiting, as long as they stay inside t
 * [x] **Priority 3 (Completed) — Cross-File Taint Engine Expansion (`core/project_scanner.py`):**
   * Extended multi-hop taint tracking beyond Python + JS/TS (`ProjectASTScanner`) to **Go cross-file call tracking** (`_scan_go_cross_file`, package/import resolution, multi-hop wrappers, and `0.0%` FP sanitizer/constant filtering) and deeper JS/TS inter-module import resolution (`_scan_js_ts_cross_file` with relative module resolution, arrow exports, namespace/default imports, and balanced-paren arg extraction), verified in `tests/test_enterprise_upgrades.py`.
 
-* [ ] **Priority 4 — Hosted GitHub App Deployment Prep (`core/github_app.py`):**
-  * Core daemon (`RS256` JWTs, HMAC-SHA256 fail-closed check, PR diff fetch, inline suggestion comments, Check Runs, SSRF allowlisting) is code-complete and tested (`test_github_app.py`). Add deployment/container config (`Dockerfile` / Railway/Fly/Render manifest + env guide) for 1-click external org onboarding.
+* [x] **Priority 4 (Completed) — Hosted GitHub App Deployment Prep (`core/github_app.py`):**
+  * Added stdlib `ThreadingHTTPServer` webhook & health server (`create_webhook_server`, `_read_health_status`, `main` CLI entrypoint for `python -m core.github_app`) with `GET /health` (`/healthz`, `/`) and `POST /webhook` (`/api/github/webhook`, `/`) enforcing 5 MiB payload limits and fail-closed `X-Hub-Signature-256` HMAC verification before JSON parsing (`tests/test_github_app.py`), plus `Dockerfile`, `.dockerignore`, `railway.json`, `render.yaml`, `fly.toml`, `.env.github-app.example`, and `docs/GITHUB_APP_DEPLOYMENT.md` for 1-click external org onboarding.
 
-* [ ] **Priority 5 — Weekly Quality, Benchmark & Distribution Check:**
-  * Verify `README.md` wild-bug "Hall of Fame" updates, run `scripts/benchmark_local.py`, confirm `dist/*` readiness for `twine upload` (only when PyPI token is available), and prepare `Show HN` / CTO outreach metrics.
+* [x] **Priority 5 (Completed) — Weekly Quality, Benchmark & Distribution Check:**
+  * Updated `README.md` (`164/164` tests badge, fresh `benchmark_local.py` table, `Wild-Bug Hall of Fame` for credited OSS catches, and GitHub App deployment docs index), verified `dist/` (`kavach_ai-1.6.1-py3-none-any.whl` + `kavach_ai-1.6.1.tar.gz`) readiness for `twine upload` (note: bump/rebuild recommended before PyPI upload to include Priority 3/4/calibration fixes), created `docs/SHOW_HN_OUTREACH.md`, and verified `scripts/benchmark_local.py` (`0` findings on `core/`).
 
 #### Already Completed Baseline (v1.6.1)
 

@@ -1,0 +1,25 @@
+app = "kavach-ai-github-app"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  KAVACH_GH_APP_HOST = "0.0.0.0"
+  KAVACH_GH_API_URL = "https://api.github.com"
+  KAVACH_DEV_ALLOW_UNSIGNED_WEBHOOKS = "0"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"

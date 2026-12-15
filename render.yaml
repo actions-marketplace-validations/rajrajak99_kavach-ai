@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: kavach-ai-github-app
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: KAVACH_GH_APP_ID
+        sync: false
+      - key: KAVACH_GH_APP_PRIVATE_KEY
+        sync: false
+      - key: KAVACH_GH_APP_WEBHOOK_SECRET
+        sync: false
+      - key: KAVACH_GH_API_URL
+        value: https://api.github.com
+      - key: KAVACH_DEV_ALLOW_UNSIGNED_WEBHOOKS
+        value: "0"

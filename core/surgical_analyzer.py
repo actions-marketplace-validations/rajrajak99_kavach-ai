@@ -2176,8 +2176,9 @@ class SurgicalAnalyzer:
 
                     # 4. JS eval / Code Execution
                     if not expr_uses_only_sanitized_or_safe(js_line_eval, js_sanitized):
+                        js_no_quotes = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', line_str)
                         for pat, label, cwe in self.JS_EVAL_PATTERNS:
-                            if re.search(pat, line_str):
+                            if re.search(pat, js_no_quotes):
                                 seen_js.add((line_num, cwe))
                                 seen_js.add((line_num, "CWE-94"))
                                 fixed = f"{indent_str}// Avoid dynamic eval; parse safely with JSON.parse or strict validator\n{indent_str}const parsedData = JSON.parse(safePayload);"

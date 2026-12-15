@@ -235,3 +235,97 @@ def test_github_app_pr_clean_diff_posts_success_check_run(monkeypatch):
     with pytest.raises(ValueError):
         daemon._github_request("GET", "https://169.254.169.254/latest/meta-data", "tok")
 
+
+def _http_request(url: str, method: str = "GET", body: bytes = None, headers: dict = None):
+    import json
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode("utf-8"))
+
+
+def test_github_app_http_server_health_and_fail_closed_webhook():
+    import hashlib
+    import hmac
+    import json
+    import threading
+    from core.github_app import create_webhook_server
+
+    pem, _ = _generate_test_rsa_pem()
+    secret = "whsec_http_test_999"
+    daemon = GitHubAppDaemon(app_id="98765", private_key=pem, webhook_secret=secret)
+    server = create_webhook_server(host="127.0.0.1", port=0, daemon=daemon)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        port = server.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+
+        status, health = _http_request(f"{base}/health")
+        assert status == 200
+        assert health["status"] == "ok"
+        assert health["service"] == "kavach-github-app"
+        assert health["configured"]["app_id"] is True
+        assert health["configured"]["private_key"] is True
+        assert health["configured"]["webhook_secret"] is True
+
+        # Fail closed when signature header is missing or invalid
+        ping_body = json.dumps({"zen": "Keep it logically awesome."}).encode("utf-8")
+        status, err = _http_request(
+            f"{base}/webhook",
+            method="POST",
+            body=ping_body,
+            headers={"X-GitHub-Event": "ping", "Content-Type": "application/json"},
+        )
+        assert status == 401
+        assert err["status"] == "error"
+
+        # Valid HMAC ping succeeds
+        ping_sig = "sha256=" + hmac.new(secret.encode("utf-8"), ping_body, hashlib.sha256).hexdigest()
+        status, pong = _http_request(
+            f"{base}/webhook",
+            method="POST",
+            body=ping_body,
+            headers={
+                "X-GitHub-Event": "ping",
+                "X-Hub-Signature-256": ping_sig,
+                "Content-Type": "application/json",
+            },
+        )
+        assert status == 200
+        assert pong["event"] == "ping"
+        assert pong["zen"] == "Keep it logically awesome."
+
+        # Valid signed pull_request event audits inline diff and blocks vulnerable code
+        pr_payload = json.dumps({
+            "action": "opened",
+            "repository": {"full_name": "acme/payments"},
+            "pull_request": {"number": 55},
+            "diff": 'cursor.execute(f"SELECT * FROM users WHERE id = {uid}")\n',
+        }).encode("utf-8")
+        pr_sig = "sha256=" + hmac.new(secret.encode("utf-8"), pr_payload, hashlib.sha256).hexdigest()
+        status, pr_res = _http_request(
+            f"{base}/webhook",
+            method="POST",
+            body=pr_payload,
+            headers={
+                "X-GitHub-Event": "pull_request",
+                "X-Hub-Signature-256": pr_sig,
+                "Content-Type": "application/json",
+            },
+        )
+        assert status == 200
+        assert pr_res["gate_status"] == "SECURITY_GATE_FAILED"
+        assert pr_res["findings_count"] >= 1
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
