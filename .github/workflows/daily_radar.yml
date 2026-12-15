@@ -33,7 +33,7 @@ jobs:
       - name: Scan active public repos for Daily Radar
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python scripts/daily_radar.py --min-stars 20 --per-lang 4 --out radar_report.md
+        run: python scripts/daily_radar.py --min-stars 200 --per-lang 4 --top-k 6 --out radar_report.md
 
       - name: Open Daily Radar Issue
         env:
