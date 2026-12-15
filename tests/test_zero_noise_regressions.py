@@ -269,4 +269,56 @@ def fetch_unsafe(raw_url: str):
     assert cwe_918[0].line_number == 5
 
 
+def _scan_js_ts(code: str, filename: str = "worker.ts"):
+    parser = DiffParser()
+    analyzer = SurgicalAnalyzer()
+    diff = parser.parse_raw_snippet(filename, code)
+    return analyzer.generate_pull_request_review([diff]).get("findings", [])
+
+
+def test_js_ts_regex_exec_worker_fetch_and_json_eval_strings_not_flagged():
+    safe_code = """
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const pathname = new URL(request.url).pathname;
+    const match = /^\\/saves\\/(\\d+)$/.exec(pathname);
+    const scram = /^(([ny]|p=[^,]+),[^,]*,)(.*)$/s.exec(pathname);
+    const meta = {"note": "Avoid eval(userInput) in runtime", "id": match?.[1] ?? ""};
+    return Response.json({ match, scram, meta });
+  },
+};
+"""
+    findings = _scan_js_ts(safe_code, filename="cloudflare/worker.ts")
+    assert [f for f in findings if f.cwe_id in ("CWE-78", "CWE-94", "CWE-95", "CWE-918")] == []
+
+
+def test_js_ts_real_cmd_exec_outbound_fetch_and_eval_still_flagged():
+    unsafe_code = """
+import { exec } from "child_process";
+
+export async function handleProxy(req: any) {
+  const cmd = req.body.cmd;
+  exec(cmd);
+  const res = await fetch(req.query.target);
+  const out = eval(req.body.expr);
+  return { res, out };
+}
+"""
+    findings = _scan_js_ts(unsafe_code, filename="routes/proxy.ts")
+    cwes = {f.cwe_id for f in findings}
+    assert "CWE-78" in cwes
+    assert "CWE-918" in cwes
+    assert any(c in cwes for c in ("CWE-94", "CWE-95"))
+
+
+def test_daily_radar_skips_js_ts_test_and_bundle_files():
+    from scripts.daily_radar import is_scannable_member
+
+    assert is_scannable_member("apps/api/src/auth/remote-mcp-oauth-routes.test.ts", 2048) is False
+    assert is_scannable_member("src/components/App.spec.tsx", 1024) is False
+    assert is_scannable_member("dist/app.bundle.js", 1024) is False
+    assert is_scannable_member("apps/api/src/auth/routes.ts", 2048) is True
+
+
+
 

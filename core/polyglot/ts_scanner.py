@@ -233,7 +233,7 @@ class TSScanner:
     """
 
     CMD_INJ_PATTERNS = [
-        re.compile(r"""(?:child_?[pP]rocess\.)?(?:exec|execSync)\s*\(\s*(?:`[^`]*\$\{[^}]+\}[^`]*`|["'][^"']*["']\s*\+\s*[a-zA-Z_$][a-zA-Z0-9_$]*|[a-zA-Z_$][a-zA-Z0-9_$]*)"""),
+        re.compile(r"""(?:(?:child_?[pP]rocess|cp)\.(?:exec|execSync)|(?<![.\w$])(?:exec|execSync))\s*\(\s*(?:`[^`]*\$\{[^}]+\}[^`]*`|["'][^"']*["']\s*\+\s*[a-zA-Z_$][a-zA-Z0-9_$]*|[a-zA-Z_$][a-zA-Z0-9_$]*)"""),
     ]
 
     CODE_INJ_PATTERNS = [
@@ -316,8 +316,9 @@ class TSScanner:
                         break
 
             # 2. Code Injection (CWE-94)
+            line_no_quotes = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', line)
             for pat in self.CODE_INJ_PATTERNS:
-                m = pat.search(line)
+                m = pat.search(line_no_quotes)
                 if m:
                     arg = m.group(1).strip()
                     if not (arg.startswith(('"', "'")) and arg.endswith(('"', "'")) and "${" not in arg) and not expr_uses_only_sanitized_or_safe(arg, sanitized):
@@ -406,23 +407,30 @@ class TSScanner:
                         break
 
             # 7. SSRF (CWE-918)
-            for pat in self.SSRF_PATTERNS:
-                m = pat.search(line)
-                if m:
-                    arg = m.group(1).strip()
-                    is_const = arg.startswith(('"', "'")) and arg.endswith(('"', "'"))
-                    if not is_const and not expr_uses_only_sanitized_or_safe(arg, sanitized):
-                        findings.append(TSFinding(
-                            severity="HIGH",
-                            category="SSRF",
-                            file_path=file_path,
-                            line_number=idx,
-                            cwe_id="CWE-918",
-                            explanation="Server-Side Request Forgery (SSRF) via unvalidated outbound request URL.",
-                            vulnerable_snippet=orig_snip,
-                            remediation_patch="Validate URL hostname against an explicit allowlist.",
-                        ))
-                        break
+            is_fetch_method_decl = bool(
+                re.search(
+                    r"(?:^|[\s{;])(?:async\s+|function\s+)?fetch\s*\([^)]*\)\s*(?::\s*[A-Za-z0-9_<>\[\]|&\s.]+)?\{",
+                    line,
+                )
+            )
+            if not is_fetch_method_decl:
+                for pat in self.SSRF_PATTERNS:
+                    m = pat.search(line)
+                    if m:
+                        arg = m.group(1).strip()
+                        is_const = arg.startswith(('"', "'")) and arg.endswith(('"', "'"))
+                        if not is_const and not expr_uses_only_sanitized_or_safe(arg, sanitized):
+                            findings.append(TSFinding(
+                                severity="HIGH",
+                                category="SSRF",
+                                file_path=file_path,
+                                line_number=idx,
+                                cwe_id="CWE-918",
+                                explanation="Server-Side Request Forgery (SSRF) via unvalidated outbound request URL.",
+                                vulnerable_snippet=orig_snip,
+                                remediation_patch="Validate URL hostname against an explicit allowlist.",
+                            ))
+                            break
 
             # 8. Weak Hash (CWE-328)
             if self.WEAK_HASH_PATTERN.search(line):

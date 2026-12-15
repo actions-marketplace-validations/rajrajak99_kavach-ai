@@ -36,80 +36,18 @@
 - Executed `python scripts/daily_radar.py --min-stars 200 --per-lang 2 --out radar_report.md`:
   - Scanned **6** active public repositories (`20+` stars, pushed within 14 days).
   - **Result:** `_No high-signal candidate findings surfaced in today's batch._` (see `radar_report.md`).
-- Because today's 6-repo batch returned 0 high-signal candidates, the top 3 candidate repos below are **carried forward from the 2026-12-14 `DAILY_REPORT.md` triage** for Raja's manual review (or run `python scripts/daily_radar.py --min-stars 20 --per-lang 4 --out radar_report.md` for a wider batch).
+- **2026-12-14 Candidate Verification Audit (All 3 Confirmed False Positives — Do NOT Send PRs/Emails):**
+  1. `Flow-Tube/Flow-Desktop` (`src-tauri/src/media_ext/prelude.js`): **False Positive** — `prelude.js` delegates `flow.fetch` to Rust `host.fetch(...)`, and `src-tauri/src/media_ext/permissions.rs` already enforces a manifest host `Allowlist` with `allow_private: false` outside `#[cfg(test)]`.
+  2. `jobehi/isThisTechDead` (`tech-registry/scripts/import.js`, `validate.js`): **False Positive** — `tech-registry/package.json` specifies `"js-yaml": "^4.1.0"`, where `yaml.load()` already defaults to safe `DEFAULT_SCHEMA` (`CORE_SCHEMA`).
+  3. `mifi/lossless-cut` (`script/downloadFfmpeg.ts`, etc.): **False Positive** — Maintainer build script whose `target` CLI arg is strictly allowlisted via `Object.hasOwn(btbnTargets, target) || Object.hasOwn(macArchs, target)` and downloads hardcoded release versions (`9.1-1`).
 
 ---
 
-## 3. Ready-to-Send PR Summaries & Outreach Drafts (Top 3 Candidate Repos — Carried Forward From 2026-12-14, Awaiting Founder Review)
-> **Human verification required before opening any PR or sending any email.**
-
-### Candidate 1: `Flow-Tube/Flow-Desktop` (⭐ 422 · TypeScript / Tauri)
-- **Radar Findings (`CWE-918` SSRF — HIGH):**
-  - `src-tauri/src/media_ext/prelude.js:L231`: `return settle(host.fetch(String(url), json(request)));`
-  - `src-tauri/src/media_ext/prelude.js:L245`: `fetchAll: (reqs) => Promise.all(reqs.map(([url, init]) => fetch(url, init)...))`
-- **Ready-to-Send PR Summary:**
-  > **Title:** `security(media_ext): validate outbound fetch URLs in extension prelude`
-  >
-  > **Summary:** While reviewing `src-tauri/src/media_ext/prelude.js`, `host.fetch` (`L231`) and `fetchAll` (`L245`) forward extension-supplied URLs without restricting non-HTTP(S) protocols or loopback/private network targets. This PR adds a lightweight URL validation helper (`http:`/`https:` scheme check and private-IP/localhost guard for untrusted media extensions) to harden the extension runtime against SSRF (`CWE-918`).
-- **Founder / Maintainer Outreach Email Draft:**
-  - **Subject:** Security hardening suggestion for `Flow-Tube/Flow-Desktop` (`media_ext/prelude.js` outbound fetch)
-  - **Body:**
-    > Hi Flow-Tube maintainers,
-    >
-    > Congrats on the momentum around Flow-Desktop! I ran a static AST/taint scan on `src-tauri/src/media_ext/prelude.js` and noticed that `host.fetch` (line 231) and `fetchAll` (line 245) accept arbitrary URLs from media extension code without scheme or private-network checks (`CWE-918`).
-    >
-    > If media extensions can be third-party or user-installed, adding a small `https:`/`http:` + local/metadata IP guard before dispatching `fetch` can help prevent unintended SSRF against localhost services. Happy to open a clean, minimal PR with unit tests if that's helpful!
-    >
-    > Best,  
-    > Raja (Kavach AI — https://github.com/rajrajak99/kavach-ai)
-
----
-
-### Candidate 2: `jobehi/isThisTechDead` (⭐ 201 · JavaScript / Python)
-- **Radar Findings (`CWE-502` Insecure Deserialization — CRITICAL):**
-  - `tech-registry/scripts/import.js:L67`: `const tech = yaml.load(content);`
-  - `tech-registry/scripts/validate.js:L33`: `return yaml.load(schemaContent);`
-  - `tech-registry/scripts/validate.js:L66`: `const tech = yaml.load(content);`
-  - *(Verify `package.json` `js-yaml` version before opening PR: `js-yaml < 4.0.0` defaults to unsafe schema, whereas `>= 4.0.0` defaults to `CORE_SCHEMA`; passing `{ schema: yaml.JSON_SCHEMA }` or `CORE_SCHEMA` makes safety explicit.)*
-- **Ready-to-Send PR Summary:**
-  > **Title:** `security(tech-registry): enforce safe YAML schema in import and validate scripts`
-  >
-  > **Summary:** `tech-registry/scripts/import.js` (`L67`) and `tech-registry/scripts/validate.js` (`L33`, `L66`) call `yaml.load(...)` without specifying an explicit safe schema. This PR explicitly passes `{ schema: yaml.JSON_SCHEMA }` (or `CORE_SCHEMA`) when parsing registry and schema YAML files to guard against unsafe YAML tag deserialization (`CWE-502`) across contributor PRs.
-- **Founder / Maintainer Outreach Email Draft:**
-  - **Subject:** Quick YAML parsing hardening PR for `jobehi/isThisTechDead`
-  - **Body:**
-    > Hi there,
-    >
-    > Love the `isThisTechDead` registry! During a static security scan of `tech-registry/scripts/`, I noticed `yaml.load(...)` is called in `import.js` (line 67) and `validate.js` (lines 33, 66) without an explicit safe schema option (`CWE-502`).
-    >
-    > Passing an explicit safe schema (such as `CORE_SCHEMA` / `JSON_SCHEMA`) ensures contributor-submitted YAML files can never trigger unexpected tag evaluation even across older `js-yaml` versions. Happy to submit a small 3-line PR if you'd like!
-    >
-    > Best,  
-    > Raja (Kavach AI — https://github.com/rajrajak99/kavach-ai)
-
----
-
-### Candidate 3: `mifi/lossless-cut` (⭐ 47,064 · TypeScript)
-- **Radar Findings (`CWE-918` SSRF — HIGH):**
-  - `script/checkReleaseAssets.ts:L17`: ``const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, ...)``
-  - `script/downloadFfmpeg.ts:L24`: `const response = await fetch(url);`
-  - `script/featureMedia.ts:L60`: `const response = await fetch(url);`
-  - *(Note: These live in maintainer build scripts under `script/`. Verify whether `repo`/`path`/`url` originate from CI env/CLI inputs before proposing a PR.)*
-- **Ready-to-Send PR Summary:**
-  > **Title:** `chore(scripts): validate target URLs and GitHub repo slugs in build scripts`
-  >
-  > **Summary:** `script/checkReleaseAssets.ts` (`L17`), `script/downloadFfmpeg.ts` (`L24`), and `script/featureMedia.ts` (`L60`) pass dynamic `repo`/`path`/`url` values directly to `fetch()`. This PR adds strict owner/repo slug validation (`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$`) and `https:` protocol enforcement on download URLs before calling `fetch()`.
-- **Founder / Maintainer Outreach Email Draft:**
-  - **Subject:** Small build-script URL validation hardening for `mifi/lossless-cut`
-  - **Body:**
-    > Hi Mikael,
-    >
-    > Huge fan of LosslessCut! While testing our static analyzer across open-source TypeScript repos, it flagged dynamic `fetch()` calls in `script/checkReleaseAssets.ts` (`L17`), `script/downloadFfmpeg.ts` (`L24`), and `script/featureMedia.ts` (`L60`).
-    >
-    > Even though these are maintainer build scripts, adding a small `https:` protocol + repo-slug regex guard helps prevent malformed CI env vars or redirect mishaps. Would you be open to a tiny PR?
-    >
-    > Best,  
-    > Raja (Kavach AI — https://github.com/rajrajak99/kavach-ai)
+## 3. Next Steps for Genuine Wild-Bug PRs & Zero-Noise Calibration
+- **Zero-Noise Calibration Backlog (Step 2 of `ANTIGRAVITY_MASTER_GUIDE.md`):**
+  - Update JS/TS `js-yaml` `CWE-502` rule to check `package.json` (`js-yaml >= 4.0.0` defaults to safe schema) instead of flagging all `yaml.load(...)` calls as `CRITICAL`.
+  - Avoid flagging Tauri/extension JS bridge shims (`host.fetch(...)`) or allowlisted maintainer build scripts (`script/*.ts`) as `HIGH` SSRF without taint from untrusted HTTP/request inputs.
+- **Find Fresh Verified Candidates:** Run a broader radar batch (`python scripts/daily_radar.py --min-stars 20 --per-lang 4 --out radar_report.md`) and verify any hit's live source before drafting PRs or emails.
 
 ---
 

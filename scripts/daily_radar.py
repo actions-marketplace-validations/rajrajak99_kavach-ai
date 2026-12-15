@@ -39,9 +39,26 @@ SKIP_DIRS = {
     "tests",
     "test",
     "__tests__",
+    "__mocks__",
+    "mocks",
+    "e2e",
+    "cypress",
+    "playwright",
     "samples",
     "fixtures",
 }
+TEST_FILE_SUFFIXES = (
+    "_test.py",
+    "_test.go",
+    ".test.ts",
+    ".test.tsx",
+    ".test.js",
+    ".test.jsx",
+    ".spec.ts",
+    ".spec.tsx",
+    ".spec.js",
+    ".spec.jsx",
+)
 HIGH_SIGNAL_CWES = {"CWE-89", "CWE-78", "CWE-502", "CWE-95", "CWE-918", "CWE-798"}
 
 
@@ -51,13 +68,13 @@ def is_scannable_member(rel_path: str, size: int) -> bool:
     lower = rel_path.lower()
     if not any(lower.endswith(ext) for ext in SUPPORTED_EXTS):
         return False
-    if lower.endswith(".min.js") or lower.endswith(".d.ts"):
+    if lower.endswith((".min.js", ".bundle.js", ".chunk.js", ".d.ts")):
         return False
     parts = lower.split("/")
     if any(p in SKIP_DIRS for p in parts):
         return False
     base = parts[-1]
-    if base.startswith("test_") or base.endswith(("_test.py", "_test.go")):
+    if base.startswith("test_") or base.endswith(TEST_FILE_SUFFIXES):
         return False
     return True
 
@@ -137,6 +154,8 @@ def scan_repo_tarball(full_name: str, default_branch: str, max_files: int = 80) 
                 if not fobj:
                     continue
                 code = fobj.read().decode("utf-8", errors="ignore")
+                if rel_path.lower().endswith(".js") and len(code) > 5_000 and code.count("\n") <= 5:
+                    continue
                 diff = parser.parse_raw_snippet(rel_path, code)
                 res = analyzer.generate_pull_request_review([diff])
                 for f in res.get("findings", []):
