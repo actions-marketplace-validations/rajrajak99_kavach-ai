@@ -6,21 +6,26 @@ GitHub REST API, posts inline ```suggestion review comments, and publishes
 Check Runs across organization repositories without per-repo YAML setup.
 """
 
+import argparse
 import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
 
 BLOCKING_SEVERITIES = {"CRITICAL", "HIGH", "SECURITY"}
+MAX_WEBHOOK_PAYLOAD_BYTES = 5 * 1024 * 1024
 _VALID_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_LOGGER = logging.getLogger("kavach.github_app")
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -331,3 +336,136 @@ class GitHubAppDaemon:
             return {"status": "ignored", "action": action}
 
         return {"status": "unhandled_event", "event": event_type}
+
+
+def _read_health_status(daemon: GitHubAppDaemon) -> Dict[str, Any]:
+    """Returns non-sensitive readiness metadata for container health probes."""
+    return {
+        "status": "ok",
+        "service": "kavach-github-app",
+        "configured": {
+            "app_id": bool(daemon.app_id),
+            "private_key": bool(daemon.private_key),
+            "webhook_secret": bool(daemon.webhook_secret),
+            "dev_unsigned_allowed": os.getenv("KAVACH_DEV_ALLOW_UNSIGNED_WEBHOOKS", "0") == "1",
+        },
+    }
+
+
+def create_webhook_server(
+    host: Optional[str] = None,
+    port: Optional[int] = None,
+    daemon: Optional[GitHubAppDaemon] = None,
+) -> ThreadingHTTPServer:
+    """Creates a threaded HTTP server for GitHub App webhooks and health checks."""
+    app_daemon = daemon or GitHubAppDaemon()
+    bind_host = host if host is not None else os.getenv("KAVACH_GH_APP_HOST", "0.0.0.0")
+    if port is None:
+        raw_port = os.getenv("PORT") or os.getenv("KAVACH_GH_APP_PORT") or "8080"
+        bind_port = int(raw_port)
+    else:
+        bind_port = int(port)
+
+    class GitHubWebhookHandler(BaseHTTPRequestHandler):
+        """HTTP handler exposing /health and fail-closed /webhook endpoints."""
+
+        server_version = "KavachGitHubApp/1.6"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            _LOGGER.info("%s - %s", self.address_string(), format % args)
+
+        def _send_json(self, status_code: int, payload: Dict[str, Any]) -> None:
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status_code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            path = urllib.parse.urlparse(self.path).path
+            if path in ("/health", "/healthz", "/"):
+                self._send_json(200, _read_health_status(app_daemon))
+                return
+            self._send_json(404, {"status": "error", "error": "Not found"})
+
+        def do_POST(self) -> None:
+            path = urllib.parse.urlparse(self.path).path
+            if path not in ("/webhook", "/api/github/webhook", "/"):
+                self._send_json(404, {"status": "error", "error": "Not found"})
+                return
+
+            raw_length = self.headers.get("Content-Length")
+            if raw_length is None:
+                self._send_json(411, {"status": "error", "error": "Content-Length header is required"})
+                return
+            try:
+                content_length = int(raw_length)
+            except ValueError:
+                self._send_json(400, {"status": "error", "error": "Invalid Content-Length header"})
+                return
+            if content_length < 0:
+                self._send_json(400, {"status": "error", "error": "Negative Content-Length is invalid"})
+                return
+            if content_length > MAX_WEBHOOK_PAYLOAD_BYTES:
+                self._send_json(413, {"status": "error", "error": "Webhook payload exceeds 5 MiB limit"})
+                return
+
+            raw_body = self.rfile.read(content_length)
+            signature = self.headers.get("X-Hub-Signature-256")
+            if not app_daemon.verify_webhook_signature(raw_body, signature):
+                self._send_json(401, {"status": "error", "error": "Invalid or missing webhook signature"})
+                return
+
+            try:
+                payload = json.loads(raw_body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"status": "error", "error": "Invalid JSON payload"})
+                return
+            if not isinstance(payload, dict):
+                self._send_json(400, {"status": "error", "error": "Webhook payload must be a JSON object"})
+                return
+
+            event_type = (self.headers.get("X-GitHub-Event") or "").strip()
+            if not event_type:
+                self._send_json(400, {"status": "error", "error": "Missing X-GitHub-Event header"})
+                return
+            if event_type == "ping":
+                self._send_json(200, {"status": "ok", "event": "ping", "zen": payload.get("zen", "")})
+                return
+
+            try:
+                result = app_daemon.handle_webhook_event(event_type, payload)
+                self._send_json(200, result)
+            except Exception as exc:
+                _LOGGER.exception("Failed handling GitHub webhook event %s: %s", event_type, exc)
+                self._send_json(500, {"status": "error", "error": "Internal webhook processing error"})
+
+    ThreadingHTTPServer.allow_reuse_address = True
+    return ThreadingHTTPServer((bind_host, bind_port), GitHubWebhookHandler)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    """CLI entrypoint to run the hosted Kavach AI GitHub App webhook server."""
+    parser = argparse.ArgumentParser(description="Kavach AI Hosted GitHub App Webhook Daemon")
+    parser.add_argument("--host", default=None, help="Bind address (default: KAVACH_GH_APP_HOST or 0.0.0.0)")
+    parser.add_argument("--port", type=int, default=None, help="Listen port (default: PORT or 8080)")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=os.getenv("KAVACH_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    server = create_webhook_server(host=args.host, port=args.port)
+    addr, port = server.server_address[:2]
+    _LOGGER.info("Kavach AI GitHub App daemon listening on http://%s:%s", addr, port)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        _LOGGER.info("Shutting down Kavach AI GitHub App daemon")
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
