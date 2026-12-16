@@ -168,3 +168,125 @@ def test_build_report_and_main_include_phone_ready_pr_and_email_drafts(monkeypat
     assert "- **To:** `sec@acme.dev`" in md
     assert "- **Subject:** `Security note for acme/payments: CWE-89 in orders.py (L42)`" in md
     assert "SECURITY.md:" in md
+    assert "If your team also wants an automated pre-merge security gate on private repos and PRs, happy to set up a quick Kavach AI pilot (https://kavach-security.vercel.app)." in md
+
+
+def test_is_business_domain_email_excludes_free_personal_providers():
+    for free_email in (
+        "dev@gmail.com",
+        "dev@yahoo.com",
+        "dev@outlook.com",
+        "dev@proton.me",
+        "dev@icloud.com",
+        "12345+user@users.noreply.github.com",
+    ):
+        assert daily_radar.is_business_domain_email(free_email) is False
+
+    assert daily_radar.is_business_domain_email("security@company.com") is True
+    assert daily_radar.is_business_domain_email("hello@company.com") is True
+
+
+def test_commercial_org_and_business_email_boost_ranks_b2b_above_hobby_repo(monkeypatch):
+    def fake_get_b2b(url, headers=None, timeout=10):
+        resp = MagicMock()
+        if url.endswith("/users/acme-ai"):
+            resp.ok = True
+            resp.json.return_value = {
+                "type": "Organization",
+                "name": "Acme AI",
+                "blog": "https://acme-ai.com",
+                "email": "security@acme-ai.com",
+                "html_url": "https://github.com/acme-ai",
+            }
+            return resp
+        if url.endswith("/users/hobby-dev"):
+            resp.ok = True
+            resp.json.return_value = {
+                "type": "User",
+                "name": "Hobby Dev",
+                "blog": "",
+                "email": "hobbydev@gmail.com",
+                "html_url": "https://github.com/hobby-dev",
+            }
+            return resp
+        resp.ok = False
+        return resp
+
+    monkeypatch.setattr(daily_radar.requests, "get", fake_get_b2b)
+
+    b2b_repo = {
+        "full_name": "acme-ai/cloud-agent",
+        "html_url": "https://github.com/acme-ai/cloud-agent",
+        "stargazers_count": 300,
+        "language": "Python",
+        "homepage": "https://acme-ai.com",
+        "owner": {"login": "acme-ai", "type": "Organization"},
+    }
+    hobby_repo = {
+        "full_name": "hobby-dev/toy-script",
+        "html_url": "https://github.com/hobby-dev/toy-script",
+        "stargazers_count": 2000,
+        "language": "Python",
+        "homepage": "",
+        "owner": {"login": "hobby-dev", "type": "User"},
+    }
+
+    b2b_meta = daily_radar.fetch_repo_outreach_meta("acme-ai/cloud-agent", "acme-ai", repo=b2b_repo)
+    hobby_meta = daily_radar.fetch_repo_outreach_meta("hobby-dev/toy-script", "hobby-dev", repo=hobby_repo)
+
+    assert b2b_meta["is_organization"] is True
+    assert b2b_meta["has_website"] is True
+    assert b2b_meta["has_business_email"] is True
+    assert hobby_meta["is_organization"] is False
+    assert hobby_meta["has_business_email"] is False
+
+    b2b_item = {
+        "repo": b2b_repo,
+        "outreach_meta": b2b_meta,
+        "findings": [
+            {
+                "file": "api/proxy.py",
+                "line": 12,
+                "cwe": "CWE-918",
+                "severity": "HIGH",
+                "category": "SSRF",
+                "snippet": "requests.get(target_url)",
+                "url": "https://github.com/acme-ai/cloud-agent/blob/main/api/proxy.py#L12",
+            }
+        ],
+    }
+    hobby_item = {
+        "repo": hobby_repo,
+        "outreach_meta": hobby_meta,
+        "findings": [
+            {
+                "file": "cli.py",
+                "line": 8,
+                "cwe": "CWE-89",
+                "severity": "CRITICAL",
+                "category": "SQL Injection",
+                "snippet": "cursor.execute(f'SELECT * FROM t WHERE id={uid}')",
+                "url": "https://github.com/hobby-dev/toy-script/blob/main/cli.py#L8",
+            }
+        ],
+    }
+
+    b2b_score = daily_radar.score_candidate_repo(b2b_item)
+    hobby_score = daily_radar.score_candidate_repo(hobby_item)
+    # B2B gets 25(HIGH)+10(CWE-918)+5(count)+0.3(stars)+25(Org+site)+30(biz email) = 95.3
+    # Hobby gets 40(CRITICAL)+25(CWE-89)+5(count)+2.0(stars)+0+0 = 72.0
+    assert b2b_score == 95.3
+    assert hobby_score == 72.0
+
+    ranked = daily_radar.rank_and_select_top_k([hobby_item, b2b_item], top_k=6)
+    assert [r["repo"]["full_name"] for r in ranked] == ["acme-ai/cloud-agent", "hobby-dev/toy-script"]
+
+    _, _, draft = daily_radar._build_pr_and_email_drafts(b2b_item)
+    sec_idx = draft["body"].index("I ran a local static AST/taint scan")
+    pilot_idx = draft["body"].index(
+        "If your team also wants an automated pre-merge security gate on private repos and PRs, "
+        "happy to set up a quick Kavach AI pilot (https://kavach-security.vercel.app)."
+    )
+    best_idx = draft["body"].index("Best,\nRaja Rajak")
+    assert sec_idx < pilot_idx < best_idx
+

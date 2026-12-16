@@ -170,8 +170,14 @@ class GoScanner:
     """
 
     SQLI_PATTERNS = [
-        re.compile(r"""(?:db|tx|gormDB)\.(?:Query|Exec|QueryRow|QueryContext|ExecContext|QueryRowContext|Raw)\s*\(\s*(?:[a-zA-Z0-9_]+\s*,\s*)?fmt\.Sprintf\s*\(\s*["'`].*?["'`]\s*,\s*.*?\)\s*\)""", re.DOTALL),
-        re.compile(r"""(?:db|tx|gormDB)\.(?:Query|Exec|QueryRow|QueryContext|ExecContext|QueryRowContext|Raw)\s*\(\s*(?:[a-zA-Z0-9_]+\s*,\s*)?["'`].*?["'`]\s*\+\s*([a-zA-Z0-9_]+)""", re.DOTALL),
+        re.compile(
+            r"""(?:db|tx|gormDB)\.(?:Query|Exec|QueryRow|QueryContext|ExecContext|QueryRowContext|Raw)\s*\(\s*(?:[a-zA-Z0-9_.]+\s*,\s*)?fmt\.Sprintf\s*\(\s*(?:`[^`]*`|"[^"\n]*"|'[^'\n]*')\s*,\s*[^)]+\)\s*\)""",
+            re.DOTALL,
+        ),
+        re.compile(
+            r"""(?:db|tx|gormDB)\.(?:Query|Exec|QueryRow|QueryContext|ExecContext|QueryRowContext|Raw)\s*\(\s*(?:[a-zA-Z0-9_.]+\s*,\s*)?(?:`[^`]*`|"[^"\n]*"|'[^'\n]*')\s*\+\s*([a-zA-Z0-9_]+)""",
+            re.DOTALL,
+        ),
     ]
 
     CMD_INJ_PATTERNS = [

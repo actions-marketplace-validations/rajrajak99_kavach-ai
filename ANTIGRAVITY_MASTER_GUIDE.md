@@ -87,6 +87,26 @@ Antigravity may run these locally without waiting, as long as they stay inside t
 * [x] **Priority 5 (Completed) — Weekly Quality, Benchmark & Distribution Check:**
   * Updated `README.md` (`164/164` tests badge, fresh `benchmark_local.py` table, `Wild-Bug Hall of Fame` for credited OSS catches, and GitHub App deployment docs index), verified `dist/` (`kavach_ai-1.6.1-py3-none-any.whl` + `kavach_ai-1.6.1.tar.gz`) readiness for `twine upload` (note: bump/rebuild recommended before PyPI upload to include Priority 3/4/calibration fixes), created `docs/SHOW_HN_OUTREACH.md`, and verified `scripts/benchmark_local.py` (`0` findings on `core/`).
 
+### Phase 2: Step-1 Growth & Zero-Noise Loop (Active Daily Loop — Priorities 1–5 Complete)
+
+Now that Priorities 1–5 are complete, each daily autonomous run executes this repeatable growth & precision loop:
+
+1. **Daily Radar Inspection & Precision Calibration (`api.github.com`):**
+   * Fetch the latest open `[Daily Radar]` GitHub issue on `rajrajak99/kavach-ai` via `https://api.github.com/repos/rajrajak99/kavach-ai/issues?state=open&per_page=5` (no `gh` CLI dependency required).
+   * Triage surfaced candidates for any false positives (e.g., env-var name constants, test fixtures, or benign build/CLI scripts).
+   * If a clear false-positive pattern appears, patch **one small, surgical precision rule** in `scripts/daily_radar.py` or `core/` and add both positive and negative unit tests in `tests/`.
+2. **Rotating Distribution Post (`MARKETING_QUEUE.md`):**
+   * Rotate and append/refresh **one ready-to-copy-paste distribution post** in `MARKETING_QUEUE.md`, cycling through:
+     1. Hacker News (`Show HN` / launch update)
+     2. Reddit (`r/SideProject`, `r/Python`, `r/golang`)
+     3. `Dev.to` technical teardown
+     4. LinkedIn founder post
+   * Ground every post strictly in **verified metrics** (`172/172` `pytest` passing, `0.83%` BenchProctor Python FPR, `0.00%` targeted Django/FastAPI/Gin FPR, `0` findings on `core/`) and **real catches** (`adamrefaey/asynctasq` `v2.0.0`, `browser-use/browser-use` `ec77a742`, `profxadke/infosecNews` `#1`, plus verified open PRs such as `Roy3838/Observer#33`).
+3. **Verification Gate & `DAILY_REPORT.md`:**
+   * Run `python -m pytest -o pythonpath=. tests/ -q` and `python scripts/benchmark_local.py` (`core/` must remain `0` findings).
+   * Summarize today's best verified radar leads (with B2B/contact context) and today's rotated marketing post in `DAILY_REPORT.md`.
+   * **Strict Boundary:** Never run `git push`, `vercel deploy`, `twine upload`, or publish/send external posts, PRs, or emails without explicit founder approval.
+
 #### Already Completed Baseline (v1.6.1)
 
 * [x] Web `?repo=owner/repo` auto-scan (`/api/scan-repo`), Share link, `.md` export, and `DiffViewer.tsx` `overflow-x-auto`.
