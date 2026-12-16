@@ -262,7 +262,7 @@ class TSScanner:
     ]
 
     SSRF_PATTERNS = [
-        re.compile(r"""\b(?:fetch|axios\.(?:get|post|put|delete|request)|https?\.(?:get|request))\s*\(\s*([^,)]+)"""),
+        re.compile(r"""(?:(?:globalThis|window|self)\.|(?<![.\w$]))(?:fetch|axios\.(?:get|post|put|delete|request)|https?\.(?:get|request))\s*\(\s*([^,)]+)"""),
     ]
 
     WEAK_HASH_PATTERN = re.compile(r"""crypto\.createHash\s*\(\s*["'](?:md5|sha1)["']\s*\)""", re.IGNORECASE)
@@ -300,7 +300,13 @@ class TSScanner:
             orig_snip = orig_lines[idx - 1].strip() if idx - 1 < len(orig_lines) else stripped
 
             # 1. Command Injection (CWE-78)
-            if not expr_uses_only_sanitized_or_safe(line, sanitized):
+            is_exec_method_decl = bool(
+                re.search(
+                    r"(?:^|[\s{;])(?:async\s+|function\s+)?(?:exec|execSync)\s*\([^)]*\)\s*(?::\s*[A-Za-z0-9_<>\[\]|&\s.]+)?\{",
+                    line,
+                )
+            )
+            if not is_exec_method_decl and not expr_uses_only_sanitized_or_safe(line, sanitized):
                 for pat in self.CMD_INJ_PATTERNS:
                     if pat.search(line):
                         findings.append(TSFinding(

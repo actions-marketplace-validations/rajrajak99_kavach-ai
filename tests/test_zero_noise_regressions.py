@@ -320,5 +320,48 @@ def test_daily_radar_skips_js_ts_test_and_bundle_files():
     assert is_scannable_member("apps/api/src/auth/routes.ts", 2048) is True
 
 
+def test_go_parameterized_exec_before_later_concat_not_flagged_as_sqli():
+    code = """
+package controlpanel
+
+func setTenant(tx any, ctx any, tenantID int, label string) error {
+    if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", stringFromInt(tenantID)); err != nil {
+        return err
+    }
+    msg := "prefix_" + label
+    _ = msg
+    return nil
+}
+
+func unsafeQuery(db any, ctx any, uid string) {
+    db.QueryContext(ctx, "SELECT * FROM users WHERE id = " + uid)
+}
+"""
+    parser = DiffParser()
+    analyzer = SurgicalAnalyzer()
+    diff = parser.parse_raw_snippet("internal/controlpanel/allocations.go", code)
+    findings = analyzer.generate_pull_request_review([diff]).get("findings", [])
+    cwe89 = [f for f in findings if f.cwe_id == "CWE-89"]
+    assert len(cwe89) == 1
+    assert cwe89[0].line_number > 10
+
+
+def test_ts_async_exec_method_decl_and_custom_team_fetch_not_flagged():
+    safe_code = """
+export class Runner {
+  async exec(command: string, args: string[], options: any) {
+    return { command, args, options };
+  }
+}
+
+export async function loadTeam(team: any, sent: any) {
+  return team.fetch(sent);
+}
+"""
+    findings = _scan_js_ts(safe_code, filename="extension/repository.ts")
+    assert [f for f in findings if f.cwe_id in ("CWE-78", "CWE-918")] == []
+
+
+
 
 
