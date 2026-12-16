@@ -114,6 +114,31 @@ _IGNORED_EMAIL_DOMAINS = (
     "noreply.github.com",
     "localhost",
 )
+_FREE_PERSONAL_EMAIL_DOMAINS = {
+    "gmail.com",
+    "googlemail.com",
+    "yahoo.com",
+    "yahoo.co.in",
+    "ymail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "msn.com",
+    "proton.me",
+    "protonmail.com",
+    "pm.me",
+    "icloud.com",
+    "me.com",
+    "mac.com",
+    "aol.com",
+    "gmx.com",
+    "zoho.com",
+    "yandex.com",
+    "users.noreply.github.com",
+    "noreply.github.com",
+}
+_ORG_WEBSITE_BOOST = 25.0
+_BUSINESS_EMAIL_BOOST = 30.0
 _USER_AGENT = "Kavach-AI-Radar/1.6.1"
 
 
@@ -258,8 +283,54 @@ def scan_repo_tarball(full_name: str, default_branch: str, max_files: int = 80) 
     return candidates
 
 
+def is_business_domain_email(email: str) -> bool:
+    """Returns True if email uses a valid custom business domain (not free/personal)."""
+    cleaned = (email or "").strip().lower().rstrip(".")
+    if not cleaned or not _EMAIL_RE.fullmatch(cleaned):
+        return False
+    domain = cleaned.split("@", 1)[-1]
+    if any(domain == d or domain.endswith("." + d) for d in _IGNORED_EMAIL_DOMAINS):
+        return False
+    if any(domain == d or domain.endswith("." + d) for d in _FREE_PERSONAL_EMAIL_DOMAINS):
+        return False
+    return True
+
+
+def _compute_commercial_boost(item: Dict[str, Any]) -> Tuple[float, bool, bool, bool]:
+    """Returns (boost_points, is_org, has_website, has_business_email)."""
+    repo = item.get("repo") or {}
+    meta = item.get("outreach_meta") or {}
+
+    owner_type = str(meta.get("owner_type") or (repo.get("owner") or {}).get("type") or "").strip()
+    is_org = bool(meta.get("is_organization")) or owner_type.lower() == "organization"
+
+    website = str(meta.get("website_url") or repo.get("homepage") or "").strip()
+    has_website = bool(meta.get("has_website")) or bool(website)
+
+    candidate_emails: List[str] = []
+    for key in ("business_emails", "security_emails"):
+        val = meta.get(key)
+        if isinstance(val, list):
+            candidate_emails.extend(str(e) for e in val)
+    for key in ("owner_email", "recommended_to"):
+        val = meta.get(key)
+        if isinstance(val, str) and "@" in val:
+            candidate_emails.append(val)
+
+    has_business_email = bool(meta.get("has_business_email")) or any(
+        is_business_domain_email(e) for e in candidate_emails
+    )
+
+    boost = 0.0
+    if is_org and has_website:
+        boost += _ORG_WEBSITE_BOOST
+    if has_business_email:
+        boost += _BUSINESS_EMAIL_BOOST
+    return boost, is_org, has_website, has_business_email
+
+
 def score_candidate_repo(item: Dict[str, Any]) -> float:
-    """Scores a candidate repo hit by severity, CWE precision, count, and stars."""
+    """Scores a candidate repo hit by severity, CWE precision, count, stars, and B2B signals."""
     findings = item.get("findings") or []
     if not findings:
         return 0.0
@@ -271,7 +342,8 @@ def score_candidate_repo(item: Dict[str, Any]) -> float:
     stars = int((item.get("repo") or {}).get("stargazers_count") or 0)
     count_bonus = min(len(findings), 3) * 5.0
     star_bonus = min(stars, 50_000) / 1000.0
-    return round(best_finding_score + count_bonus + star_bonus, 3)
+    commercial_boost, _, _, _ = _compute_commercial_boost(item)
+    return round(best_finding_score + count_bonus + star_bonus + commercial_boost, 3)
 
 
 def rank_and_select_top_k(hits: List[Dict[str, Any]], top_k: int = 6) -> List[Dict[str, Any]]:
@@ -336,8 +408,13 @@ def _decode_github_content_text(payload: Dict[str, Any]) -> str:
     return raw_content if isinstance(raw_content, str) else ""
 
 
-def fetch_repo_outreach_meta(full_name: str, owner_login: str, token: str = "") -> Dict[str, Any]:
-    """Queries GitHub API for SECURITY.md contact info and owner public profile email."""
+def fetch_repo_outreach_meta(
+    full_name: str,
+    owner_login: str,
+    token: str = "",
+    repo: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Queries GitHub API for SECURITY.md, owner profile email, and B2B/commercial signals."""
     headers = _github_headers(token)
     security_md_found = False
     security_md_url = ""
@@ -362,8 +439,11 @@ def fetch_repo_outreach_meta(full_name: str, owner_login: str, token: str = "") 
         except Exception:
             continue
 
+    repo_dict = repo or {}
     owner_name = owner_login or full_name.split("/", 1)[0]
     owner_email = ""
+    owner_type = str((repo_dict.get("owner") or {}).get("type") or "").strip()
+    website_url = str(repo_dict.get("homepage") or "").strip()
     owner_profile_url = f"https://github.com/{owner_name}" if owner_name else ""
     if owner_name:
         try:
@@ -382,10 +462,21 @@ def fetch_repo_outreach_meta(full_name: str, owner_login: str, token: str = "") 
                     owner_name = str(udata["name"]).strip()
                 if udata.get("html_url"):
                     owner_profile_url = str(udata["html_url"])
+                if udata.get("type"):
+                    owner_type = str(udata["type"]).strip()
+                blog = str(udata.get("blog") or "").strip()
+                if blog and not website_url:
+                    website_url = blog
         except Exception:
             pass
 
-    preferred_email = security_emails[0] if security_emails else owner_email
+    all_emails = security_emails + ([owner_email] if owner_email and owner_email not in security_emails else [])
+    business_emails = [e for e in all_emails if is_business_domain_email(e)]
+    is_organization = owner_type.lower() == "organization"
+    has_website = bool(website_url)
+    has_business_email = bool(business_emails)
+
+    preferred_email = business_emails[0] if business_emails else (security_emails[0] if security_emails else owner_email)
     if preferred_email:
         recommended_to = preferred_email
     elif security_md_found:
@@ -400,6 +491,12 @@ def fetch_repo_outreach_meta(full_name: str, owner_login: str, token: str = "") 
         "private_reporting_note": private_reporting_note,
         "owner_name": owner_name,
         "owner_email": owner_email,
+        "owner_type": owner_type or "User",
+        "is_organization": is_organization,
+        "website_url": website_url,
+        "has_website": has_website,
+        "business_emails": business_emails,
+        "has_business_email": has_business_email,
         "owner_profile_url": owner_profile_url,
         "recommended_to": recommended_to,
     }
@@ -436,12 +533,17 @@ def _build_pr_and_email_drafts(item: Dict[str, Any]) -> Tuple[str, str, Dict[str
         if meta.get("security_md_found")
         else "I'd be happy to open a minimal, tested PR or share details privately if you prefer."
     )
+    pilot_line = (
+        "If your team also wants an automated pre-merge security gate on private repos and PRs, "
+        "happy to set up a quick Kavach AI pilot (https://kavach-security.vercel.app)."
+    )
     body = (
         f"Hi {owner_label},\n\n"
         f"I ran a local static AST/taint scan on {full_name} and wanted to flag a potential {cwe} "
         f"({category}) pattern at {file_path}:L{line_no} ({primary['url']}).\n\n"
         f"Flagged line:\n  {primary['snippet']}\n\n"
         f"{disclosure_line}\n\n"
+        f"{pilot_line}\n\n"
         f"Best,\nRaja Rajak (Kavach AI — https://github.com/rajrajak99/kavach-ai)"
     )
     email_draft = {
@@ -476,6 +578,9 @@ def build_report(hits: List[Dict[str, Any]], scanned_count: int, top_k: int = 6)
         )
         sec_emails = ", ".join(meta.get("security_emails") or []) or "None"
         owner_email = meta.get("owner_email") or "None published"
+        comm_boost, is_org, has_site, has_biz_email = _compute_commercial_boost(item)
+        owner_type_label = "Organization" if is_org else str(meta.get("owner_type") or "User")
+        website_label = str(meta.get("website_url") or repo.get("homepage") or "").strip() or "None"
         pr_title, pr_summary, email_draft = _build_pr_and_email_drafts(item)
 
         lines.append(
@@ -483,7 +588,8 @@ def build_report(hits: List[Dict[str, Any]], scanned_count: int, top_k: int = 6)
             f"(⭐ {repo['stargazers_count']} · `{repo.get('language') or 'mixed'}` · score `{score_candidate_repo(item)}`)"
         )
         lines.append(f"- **SECURITY.md:** {sec_status} (emails: `{sec_emails}`)")
-        lines.append(f"- **Owner Profile Email:** `{owner_email}`")
+        lines.append(f"- **Owner Profile Email:** `{owner_email}` (business domain: `{has_biz_email}`)")
+        lines.append(f"- **Commercial Profile:** `{owner_type_label}` · Website: `{website_label}` · B2B boost: `+{int(comm_boost)}`")
         lines.append("")
         lines.append("**Flagged Locations:**")
         for c in item["findings"][:3]:
@@ -529,13 +635,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     for r in repos:
         cands = scan_repo_tarball(r["full_name"], r.get("default_branch", "main"))
         if cands:
-            hits.append({"repo": r, "findings": cands})
+            owner_login = ((r.get("owner") or {}).get("login")) or r["full_name"].split("/", 1)[0]
+            try:
+                meta = fetch_repo_outreach_meta(r["full_name"], owner_login, token, repo=r)
+            except TypeError:
+                meta = fetch_repo_outreach_meta(r["full_name"], owner_login, token)
+            hits.append({"repo": r, "findings": cands, "outreach_meta": meta})
 
     top_hits = rank_and_select_top_k(hits, top_k=args.top_k)
-    for item in top_hits:
-        repo = item["repo"]
-        owner_login = ((repo.get("owner") or {}).get("login")) or repo["full_name"].split("/", 1)[0]
-        item["outreach_meta"] = fetch_repo_outreach_meta(repo["full_name"], owner_login, token)
 
     report = build_report(top_hits, len(repos), top_k=args.top_k)
     if args.out:
