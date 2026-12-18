@@ -339,6 +339,10 @@ class GoScanner:
             for m in pat.finditer(code):
                 if _go_expr_sanitized(m.group(0), sanitized):
                     continue
+                if pat is self.CMD_INJ_PATTERNS[0] and m.lastindex and m.lastindex >= 2:
+                    cmd_arg = m.group(2).strip()
+                    if re.fullmatch(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`[^`]*`', cmd_arg):
+                        continue
                 line_no = code[:m.start()].count("\n") + 1
                 _add(line_no, "CRITICAL", "COMMAND_INJECTION", "CWE-78",
                      "Command Injection via shell interpreter (sh -c / bash -c).",

@@ -419,7 +419,13 @@ class TSScanner:
                     line,
                 )
             )
-            if not is_fetch_method_decl:
+            is_static_relative_asset_fetch = bool(
+                re.search(
+                    r"""\bfetch\s*\(\s*new\s+URL\s*\(\s*["']\.\.?/[^"'`\n]+["']\s*,\s*(?:import\.meta\.url|(?:window\.|self\.|globalThis\.)?location(?:\.href|\.origin)?)\s*\)""",
+                    line,
+                )
+            )
+            if not is_fetch_method_decl and not is_static_relative_asset_fetch:
                 for pat in self.SSRF_PATTERNS:
                     m = pat.search(line)
                     if m:

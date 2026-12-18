@@ -362,6 +362,65 @@ export async function loadTeam(team: any, sent: any) {
     assert [f for f in findings if f.cwe_id in ("CWE-78", "CWE-918")] == []
 
 
+def test_go_static_shell_exec_not_flagged_but_dynamic_shell_exec_flagged():
+    safe_code = """
+package thunderbolt
+
+import "os/exec"
+
+func probeUSB() ([]byte, error) {
+    cmd := exec.Command("bash", "-c", `ioreg -r -c IOUSBHostDevice | awk '/USB/{print}'`)
+    return cmd.Output()
+}
+
+func probeUname() ([]byte, error) {
+    return exec.Command("sh", "-c", "uname -a").Output()
+}
+"""
+    parser = DiffParser()
+    analyzer = SurgicalAnalyzer()
+    safe_diff = parser.parse_raw_snippet("internal/app/thunderbolt.go", safe_code)
+    safe_findings = analyzer.generate_pull_request_review([safe_diff]).get("findings", [])
+    assert [f for f in safe_findings if f.cwe_id == "CWE-78"] == []
+
+    unsafe_code = """
+package hub
+
+import "os/exec"
+
+func runUserShell(line string, userDir string) {
+    _ = exec.Command("sh", "-c", line[2:])
+    _ = exec.Command("bash", "-c", "ls " + userDir)
+}
+"""
+    unsafe_diff = parser.parse_raw_snippet("source/hub/hub.go", unsafe_code)
+    unsafe_findings = analyzer.generate_pull_request_review([unsafe_diff]).get("findings", [])
+    cwe78 = [f for f in unsafe_findings if f.cwe_id == "CWE-78"]
+    assert len(cwe78) == 2
+
+
+def test_ts_static_relative_new_url_fetch_not_flagged_but_dynamic_url_flagged():
+    safe_code = """
+export async function loadWasm() {
+  return await fetch(new URL("./pipefish.wasm", import.meta.url));
+}
+"""
+    safe_findings = _scan_js_ts(safe_code, filename="klee/klee-server.js")
+    assert [f for f in safe_findings if f.cwe_id == "CWE-918"] == []
+
+    unsafe_code = """
+export async function proxyAsset(userPath: string, externalBase: string) {
+  const a = await fetch(new URL(userPath, import.meta.url));
+  const b = await fetch(new URL("./data.json", externalBase));
+  return { a, b };
+}
+"""
+    unsafe_findings = _scan_js_ts(unsafe_code, filename="routes/assets.ts")
+    cwe918 = [f for f in unsafe_findings if f.cwe_id == "CWE-918"]
+    assert len(cwe918) == 2
+
+
+
 
 
 
