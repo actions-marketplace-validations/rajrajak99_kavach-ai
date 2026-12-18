@@ -134,6 +134,13 @@ _FREE_PERSONAL_EMAIL_DOMAINS = {
     "gmx.com",
     "zoho.com",
     "yandex.com",
+    "qq.com",
+    "163.com",
+    "126.com",
+    "foxmail.com",
+    "sina.com",
+    "yeah.net",
+    "rediffmail.com",
     "users.noreply.github.com",
     "noreply.github.com",
 }

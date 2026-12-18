@@ -178,6 +178,10 @@ def test_is_business_domain_email_excludes_free_personal_providers():
         "dev@outlook.com",
         "dev@proton.me",
         "dev@icloud.com",
+        "992822653@qq.com",
+        "dev@163.com",
+        "dev@foxmail.com",
+        "dev@rediffmail.com",
         "12345+user@users.noreply.github.com",
     ):
         assert daily_radar.is_business_domain_email(free_email) is False
