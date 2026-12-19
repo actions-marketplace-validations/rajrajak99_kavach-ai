@@ -13,13 +13,16 @@ Note: Strictly read-only. Never submits automated PRs or emails.
 import argparse
 import base64
 import io
+import math
 import os
 import re
+import statistics
 import sys
 import tarfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 import requests
 
@@ -147,6 +150,73 @@ _FREE_PERSONAL_EMAIL_DOMAINS = {
 _ORG_WEBSITE_BOOST = 25.0
 _BUSINESS_EMAIL_BOOST = 30.0
 _USER_AGENT = "Kavach-AI-Radar/1.6.1"
+_INTERNAL_TOOL_PREFIXES = (
+    "src/cli/",
+    "cli/",
+    "cmd/",
+    "harness/",
+    "harnesses/",
+    "tools/",
+    "scripts/",
+    "bench/",
+)
+_UNTRUSTED_WEB_INPUT_MARKERS = (
+    "req.query",
+    "req.body",
+    "req.params",
+    "request.args",
+    "request.json",
+    "request.form",
+    "request.query_params",
+    "r.url.query",
+    "c.query",
+    "@app.get",
+    "@app.post",
+    "@app.put",
+    "@app.delete",
+    "@router.get",
+    "@router.post",
+    "router.",
+)
+_STATIC_RELATIVE_ASSET_URL_RE = re.compile(
+    r"""new\s+URL\s*\(\s*["']\.\.?/[^"'`\n]+["']\s*,\s*(?:import\.meta\.url|(?:window\.|self\.|globalThis\.)?location(?:\.href|\.origin)?)\s*\)""",
+    re.IGNORECASE,
+)
+_GO_STATIC_EXEC_RE = re.compile(
+    r"""exec\.Command(?:Context)?\s*\(\s*["'`][^"'`]+["'`]\s*(?:,\s*(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`]*`)\s*)*\)""",
+    re.DOTALL,
+)
+_PY_SUBPROCESS_STATIC_STR_RE = re.compile(
+    r"""\bsubprocess\.(?:run|call|Popen|check_output|check_call)\s*\(\s*(?<![fFrRbB])("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')\s*(?:,|\))"""
+)
+_PY_SUBPROCESS_STATIC_LIST_RE = re.compile(
+    r"""\bsubprocess\.(?:run|call|Popen|check_output|check_call)\s*\(\s*\[\s*(?:(?<![fFrRbB])(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')\s*(?:,\s*(?=\S)|(?=\])))+\]\s*(?:,|\))"""
+)
+_ASSIGN_STR_RE = re.compile(
+    r"""\b([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[A-Za-z0-9_<>\[\]|&\s.]+)?\s*(?::=|=|:)\s*["']([^"'\n]+)["']"""
+)
+_SECRET_VALUE_PREFIXES = ("AKIA", "ASIA", "AIZA", "SK_", "GH_", "XOX")
+_ADVISORY_ONLY_SIGNALS = (
+    "advisories/new",
+    "private vulnerability reporting",
+    "github security advisory",
+    "github security advisories",
+    "use the security tab",
+    "via the security tab",
+    "do not email",
+    "don't email",
+    "no email",
+    "advisory only",
+    "advisories only",
+)
+_LANG_BY_EXT = {
+    ".py": "python",
+    ".js": "js",
+    ".jsx": "jsx",
+    ".ts": "ts",
+    ".tsx": "tsx",
+    ".go": "go",
+}
 
 
 def _github_headers(token: str = "") -> Dict[str, str]:
@@ -219,6 +289,54 @@ def _download_bounded_tarball(url: str, max_bytes: int = 20 * 1024 * 1024) -> Op
         return None
 
 
+def _is_internal_tool_path(rel_path: str) -> bool:
+    lower = (rel_path or "").replace("\\", "/").lstrip("./").lower()
+    if lower.startswith(_INTERNAL_TOOL_PREFIXES):
+        return True
+    return any(f"/{prefix}" in lower for prefix in _INTERNAL_TOOL_PREFIXES)
+
+
+def _has_untrusted_web_input(file_code: str) -> bool:
+    lower = (file_code or "").lower()
+    return any(marker in lower for marker in _UNTRUSTED_WEB_INPUT_MARKERS)
+
+
+def _is_hardcoded_shell_command(snippet: str) -> bool:
+    snip = (snippet or "").strip()
+    if not snip:
+        return False
+    m_go = _GO_STATIC_EXEC_RE.search(snip)
+    if m_go:
+        matched = m_go.group(0)
+        if "${" not in matched and "fmt.Sprintf" not in matched:
+            return True
+    m_py = _PY_SUBPROCESS_STATIC_STR_RE.search(snip)
+    if m_py:
+        if not any(tok in snip for tok in (".format(", " % ", "+")):
+            return True
+    if _PY_SUBPROCESS_STATIC_LIST_RE.search(snip):
+        return True
+    return False
+
+
+def _is_env_var_name_constant(snippet: str) -> bool:
+    """Returns True when a CWE-798 snippet only assigns an env-var name string constant."""
+    m = _ASSIGN_STR_RE.search(snippet or "")
+    if not m:
+        return False
+    lhs, val = m.group(1), m.group(2).strip()
+    if not re.fullmatch(r"[A-Z][A-Z0-9]*_[A-Z0-9_]+", val):
+        return False
+    if any(val.startswith(prefix) for prefix in _SECRET_VALUE_PREFIXES):
+        return False
+    lhs_lower = lhs.lower()
+    if any(tag in lhs_lower for tag in ("env", "_var", "_name")):
+        return True
+    lhs_norm = re.sub(r"^(?:ENV_)+", "", lhs.upper())
+    lhs_norm = re.sub(r"(?:_ENV|_VAR|_NAME)+$", "", lhs_norm)
+    return lhs_norm == val
+
+
 def _is_known_noise_finding(cwe: str, category: str, snippet: str) -> bool:
     """Filters known benign snippets observed during live radar triage."""
     lower_snip = (snippet or "").lower()
@@ -229,7 +347,82 @@ def _is_known_noise_finding(cwe: str, category: str, snippet: str) -> bool:
     return False
 
 
-def scan_repo_tarball(full_name: str, default_branch: str, max_files: int = 80) -> List[Dict[str, Any]]:
+def passes_strict_exploitability_gate(
+    rel_path: str,
+    cwe: str,
+    snippet: str,
+    file_code: str = "",
+) -> bool:
+    """Strict reachability & exploitability gate to keep outreach noise near zero."""
+    if _is_known_noise_finding(cwe, "", snippet):
+        return False
+    if cwe == "CWE-918":
+        if _STATIC_RELATIVE_ASSET_URL_RE.search(snippet or ""):
+            return False
+        if _is_internal_tool_path(rel_path) and not _has_untrusted_web_input(file_code):
+            return False
+    if cwe == "CWE-78" and _is_hardcoded_shell_command(snippet):
+        return False
+    if cwe == "CWE-798" and _is_env_var_name_constant(snippet):
+        return False
+    return True
+
+
+def _extract_context_snippet(code: str, line_number: int, radius: int = 2) -> str:
+    """Extracts a compact snippet (radius lines before + flagged line + radius lines after)."""
+    lines = (code or "").splitlines()
+    if not lines:
+        return ""
+    idx = max(0, min(len(lines) - 1, line_number - 1))
+    start = max(0, idx - radius)
+    end = min(len(lines), idx + radius + 1)
+    width = len(str(end))
+    out: List[str] = []
+    for ln in range(start + 1, end + 1):
+        marker = ">" if ln == line_number else " "
+        out.append(f"{marker} {ln:>{width}} | {lines[ln - 1]}")
+    return "\n".join(out)
+
+
+def _percentile(values: List[float], pct: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    rank = (pct / 100.0) * (len(ordered) - 1)
+    low = int(math.floor(rank))
+    high = int(math.ceil(rank))
+    if low == high:
+        return ordered[low]
+    return ordered[low] + (ordered[high] - ordered[low]) * (rank - low)
+
+
+def compute_noise_metrics(repo_stats: List[Dict[str, int]]) -> Dict[str, Any]:
+    """Computes total scanned LOC plus median and p95 findings per 1,000 LOC."""
+    total_loc = sum(max(0, int(s.get("loc") or 0)) for s in repo_stats)
+    densities: List[float] = []
+    for s in repo_stats:
+        loc = int(s.get("loc") or 0)
+        if loc <= 0:
+            continue
+        count = max(0, int(s.get("findings") or 0))
+        densities.append((count / loc) * 1000.0)
+    median_density = round(float(statistics.median(densities)), 2) if densities else 0.0
+    p95_density = round(_percentile(densities, 95.0), 2) if densities else 0.0
+    return {
+        "total_loc": total_loc,
+        "median_per_kloc": median_density,
+        "p95_per_kloc": p95_density,
+    }
+
+
+def scan_repo_tarball(
+    full_name: str,
+    default_branch: str,
+    max_files: int = 80,
+    stats_out: Optional[Dict[str, int]] = None,
+) -> List[Dict[str, Any]]:
     urls = [
         f"https://codeload.github.com/{full_name}/tar.gz/refs/heads/{default_branch}",
         f"https://codeload.github.com/{full_name}/tar.gz/HEAD",
@@ -246,6 +439,7 @@ def scan_repo_tarball(full_name: str, default_branch: str, max_files: int = 80) 
     analyzer = SurgicalAnalyzer()
     candidates: List[Dict[str, Any]] = []
     scanned = 0
+    total_loc = 0
 
     try:
         with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tf:
@@ -262,6 +456,7 @@ def scan_repo_tarball(full_name: str, default_branch: str, max_files: int = 80) 
                 code = fobj.read().decode("utf-8", errors="ignore")
                 if rel_path.lower().endswith(".js") and len(code) > 5_000 and code.count("\n") <= 5:
                     continue
+                total_loc += len(code.splitlines())
                 diff = parser.parse_raw_snippet(rel_path, code)
                 res = analyzer.generate_pull_request_review([diff])
                 for f in res.get("findings", []):
@@ -269,7 +464,7 @@ def scan_repo_tarball(full_name: str, default_branch: str, max_files: int = 80) 
                     sev = str(getattr(f, "severity", "") or "")
                     snippet = (getattr(f, "problem_code", "") or "")[:140]
                     if cwe in HIGH_SIGNAL_CWES and sev in ("CRITICAL", "HIGH", "SECURITY"):
-                        if _is_known_noise_finding(cwe, str(getattr(f, "category", "") or ""), snippet):
+                        if not passes_strict_exploitability_gate(rel_path, cwe, snippet, code):
                             continue
                         candidates.append({
                             "file": rel_path,
@@ -278,6 +473,7 @@ def scan_repo_tarball(full_name: str, default_branch: str, max_files: int = 80) 
                             "severity": sev,
                             "category": f.category,
                             "snippet": snippet,
+                            "context": _extract_context_snippet(code, f.line_number, radius=2),
                             "fix": (getattr(f, "fixed_code", "") or "")[:180],
                             "url": f"https://github.com/{full_name}/blob/{default_branch}/{rel_path}#L{f.line_number}",
                         })
@@ -287,6 +483,10 @@ def scan_repo_tarball(full_name: str, default_branch: str, max_files: int = 80) 
     except Exception:
         return []
 
+    if stats_out is not None:
+        stats_out["loc"] = total_loc
+        stats_out["files"] = scanned
+        stats_out["findings"] = len(candidates)
     return candidates
 
 
@@ -415,6 +615,35 @@ def _decode_github_content_text(payload: Dict[str, Any]) -> str:
     return raw_content if isinstance(raw_content, str) else ""
 
 
+def _security_md_prefers_advisory_only(security_md: str) -> bool:
+    """Returns True when SECURITY.md prefers GitHub Advisories or forbids email."""
+    lower = (security_md or "").lower()
+    if not lower:
+        return False
+    return any(sig in lower for sig in _ADVISORY_ONLY_SIGNALS)
+
+
+def _meta_prefers_advisory_only(meta: Dict[str, Any]) -> bool:
+    if meta.get("prefers_private_advisory") or meta.get("forbids_email"):
+        return True
+    note = str(meta.get("private_reporting_note") or "").lower()
+    return any(sig in note for sig in _ADVISORY_ONLY_SIGNALS)
+
+
+def _build_outreach_action_link(full_name: str, meta: Dict[str, Any], email_draft: Dict[str, str]) -> str:
+    """Builds a 1-tap mailto: Markdown link or GitHub Advisory fallback link."""
+    advisory_url = f"https://github.com/{full_name}/security/advisories/new"
+    if _meta_prefers_advisory_only(meta):
+        return f"[Open GitHub Security Advisory]({advisory_url})"
+    to_addr = str(email_draft.get("to") or "").strip()
+    if not to_addr or not _EMAIL_RE.fullmatch(to_addr):
+        return f"[Open GitHub Security Advisory]({advisory_url})"
+    encoded_subject = quote(str(email_draft.get("subject") or ""), safe="")
+    encoded_body = quote(str(email_draft.get("body") or ""), safe="")
+    mailto_url = f"mailto:{to_addr}?subject={encoded_subject}&body={encoded_body}"
+    return f"[1-Tap Send Email]({mailto_url})"
+
+
 def fetch_repo_outreach_meta(
     full_name: str,
     owner_login: str,
@@ -427,6 +656,7 @@ def fetch_repo_outreach_meta(
     security_md_url = ""
     security_emails: List[str] = []
     private_reporting_note = ""
+    prefers_private_advisory = False
 
     for sec_path in ("SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"):
         try:
@@ -442,6 +672,7 @@ def fetch_repo_outreach_meta(
                 security_md_url = str(data.get("html_url") or f"https://github.com/{full_name}/blob/HEAD/{sec_path}")
                 security_emails = _extract_valid_emails(text)
                 private_reporting_note = _extract_private_reporting_note(text)
+                prefers_private_advisory = _security_md_prefers_advisory_only(text)
                 break
         except Exception:
             continue
@@ -496,6 +727,7 @@ def fetch_repo_outreach_meta(
         "security_md_url": security_md_url,
         "security_emails": security_emails,
         "private_reporting_note": private_reporting_note,
+        "prefers_private_advisory": prefers_private_advisory,
         "owner_name": owner_name,
         "owner_email": owner_email,
         "owner_type": owner_type or "User",
@@ -561,18 +793,25 @@ def _build_pr_and_email_drafts(item: Dict[str, Any]) -> Tuple[str, str, Dict[str
     return pr_title, pr_summary, email_draft
 
 
-def build_report(hits: List[Dict[str, Any]], scanned_count: int, top_k: int = 6) -> str:
+def build_report(
+    hits: List[Dict[str, Any]],
+    scanned_count: int,
+    top_k: int = 6,
+    noise_metrics: Optional[Dict[str, Any]] = None,
+) -> str:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     selected = hits[:top_k] if top_k > 0 else []
+    nm = noise_metrics or {"total_loc": 0, "median_per_kloc": 0.0, "p95_per_kloc": 0.0}
     lines = [
         f"# 🛡️ Kavach AI Daily Security Radar — {today}",
         "",
-        f"Scanned **{scanned_count}** active public repositories (pushed within 14 days) and selected the **Top {len(selected)}** highest-signal candidates (cap `--top-k {top_k}`). "
+        f"Scanned **{scanned_count}** active public repositories (pushed within 14 days) and selected the **Top {len(selected)}** verified high-confidence candidates (cap `--top-k {top_k}`). "
         "**Human verification required** before opening any upstream PR or sending any email.",
+        f"- **Wild-Repo Noise Metrics:** `{int(nm.get('total_loc') or 0):,}` scanned LOC · median `{float(nm.get('median_per_kloc') or 0.0):.2f}` findings/1k LOC · p95 `{float(nm.get('p95_per_kloc') or 0.0):.2f}` findings/1k LOC",
         "",
     ]
     if not selected:
-        lines.append("_No high-signal candidate findings surfaced in today's batch._")
+        lines.append("0 verified high-confidence leads today")
         return "\n".join(lines)
 
     for rank, item in enumerate(selected, 1):
@@ -589,6 +828,7 @@ def build_report(hits: List[Dict[str, Any]], scanned_count: int, top_k: int = 6)
         owner_type_label = "Organization" if is_org else str(meta.get("owner_type") or "User")
         website_label = str(meta.get("website_url") or repo.get("homepage") or "").strip() or "None"
         pr_title, pr_summary, email_draft = _build_pr_and_email_drafts(item)
+        action_link = _build_outreach_action_link(repo["full_name"], meta, email_draft)
 
         lines.append(
             f"### #{rank} [{repo['full_name']}]({repo['html_url']}) "
@@ -597,14 +837,21 @@ def build_report(hits: List[Dict[str, Any]], scanned_count: int, top_k: int = 6)
         lines.append(f"- **SECURITY.md:** {sec_status} (emails: `{sec_emails}`)")
         lines.append(f"- **Owner Profile Email:** `{owner_email}` (business domain: `{has_biz_email}`)")
         lines.append(f"- **Commercial Profile:** `{owner_type_label}` · Website: `{website_label}` · B2B boost: `+{int(comm_boost)}`")
+        lines.append(f"- **Quick Action:** {action_link}")
         lines.append("")
-        lines.append("**Flagged Locations:**")
+        lines.append("**Flagged Locations (5-Line Phone Verification Context):**")
         for c in item["findings"][:3]:
+            ext = Path(str(c.get("file") or "")).suffix.lower()
+            fence_lang = _LANG_BY_EXT.get(ext, "text")
+            context_block = c.get("context") or c["snippet"]
             lines.append(
                 f"- **[{c['severity']}] {c['cwe']} ({c['category']})** — "
                 f"[`{c['file']}:L{c['line']}`]({c['url']})"
             )
-            lines.append(f"  ```text\n  {c['snippet']}\n  ```")
+            lines.append(f"  ```{fence_lang}")
+            for ctx_line in str(context_block).splitlines():
+                lines.append(f"  {ctx_line}")
+            lines.append("  ```")
         lines.append("")
         lines.append("**Ready-to-Send PR Summary:**")
         lines.append(f"- **Title:** `{pr_title}`")
@@ -613,6 +860,7 @@ def build_report(hits: List[Dict[str, Any]], scanned_count: int, top_k: int = 6)
         lines.append("**Ready-to-Send Email Draft:**")
         lines.append(f"- **To:** `{email_draft['to']}`")
         lines.append(f"- **Subject:** `{email_draft['subject']}`")
+        lines.append(f"- **Action:** {action_link}")
         lines.append("```text")
         lines.append(email_draft["body"])
         lines.append("```")
@@ -639,8 +887,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                 repos.append(r)
 
     hits: List[Dict[str, Any]] = []
+    repo_stats: List[Dict[str, int]] = []
     for r in repos:
-        cands = scan_repo_tarball(r["full_name"], r.get("default_branch", "main"))
+        stats: Dict[str, int] = {}
+        try:
+            cands = scan_repo_tarball(r["full_name"], r.get("default_branch", "main"), stats_out=stats)
+        except TypeError:
+            cands = scan_repo_tarball(r["full_name"], r.get("default_branch", "main"))
+        if stats:
+            repo_stats.append(stats)
         if cands:
             owner_login = ((r.get("owner") or {}).get("login")) or r["full_name"].split("/", 1)[0]
             try:
@@ -650,8 +905,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             hits.append({"repo": r, "findings": cands, "outreach_meta": meta})
 
     top_hits = rank_and_select_top_k(hits, top_k=args.top_k)
+    noise_metrics = compute_noise_metrics(repo_stats)
 
-    report = build_report(top_hits, len(repos), top_k=args.top_k)
+    report = build_report(top_hits, len(repos), top_k=args.top_k, noise_metrics=noise_metrics)
     if args.out:
         Path(args.out).write_text(report, encoding="utf-8")
     else:
