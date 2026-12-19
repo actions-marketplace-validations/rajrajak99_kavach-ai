@@ -294,3 +294,181 @@ def test_commercial_org_and_business_email_boost_ranks_b2b_above_hobby_repo(monk
     best_idx = draft["body"].index("Best,\nRaja Rajak")
     assert sec_idx < pilot_idx < best_idx
 
+
+def test_strict_gate_suppresses_cli_fetch_and_keeps_web_reachable_ssrf():
+    cli_code = "export async function status(url: string) {\n  return fetch(url);\n}\n"
+    assert daily_radar.passes_strict_exploitability_gate(
+        "src/cli/dashboard.ts", "CWE-918", "return fetch(url);", cli_code
+    ) is False
+    assert daily_radar.passes_strict_exploitability_gate(
+        "cmd/tool/main.go", "CWE-918", 'http.NewRequest("GET", target, nil)', "package main\n"
+    ) is False
+    assert daily_radar.passes_strict_exploitability_gate(
+        "src/harnesses/pentest/docker.ts", "CWE-918", "fetch(endpoint)", cli_code
+    ) is False
+
+    # Same CLI path WITH explicit untrusted web/API input source stays flagged
+    api_cli_code = "const target = req.query.url;\nreturn fetch(target);\n"
+    assert daily_radar.passes_strict_exploitability_gate(
+        "src/cli/server.ts", "CWE-918", "return fetch(target);", api_cli_code
+    ) is True
+
+    # Static relative/bundled asset URLs are suppressed even outside CLI paths
+    assert daily_radar.passes_strict_exploitability_gate(
+        "web/loader.js",
+        "CWE-918",
+        'fetch(new URL("./pipefish.wasm", import.meta.url))',
+        'export const load = () => fetch(new URL("./pipefish.wasm", import.meta.url));',
+    ) is False
+
+
+def test_strict_gate_suppresses_hardcoded_cwe78_and_env_var_cwe798():
+    # CWE-78 hardcoded literals suppressed
+    assert daily_radar.passes_strict_exploitability_gate(
+        "internal/probe.go", "CWE-78", 'exec.Command("bash", "-c", "uname -a")', ""
+    ) is False
+    assert daily_radar.passes_strict_exploitability_gate(
+        "core/runner.py", "CWE-78", 'subprocess.run("echo ok", shell=True)', ""
+    ) is False
+    # CWE-78 dynamic inputs kept
+    assert daily_radar.passes_strict_exploitability_gate(
+        "source/hub.go", "CWE-78", 'exec.Command("sh", "-c", line[2:])', ""
+    ) is True
+    assert daily_radar.passes_strict_exploitability_gate(
+        "core/runner.py", "CWE-78", 'subprocess.run(f"echo {user_cmd}", shell=True)', ""
+    ) is True
+
+    # CWE-798 env-var name constants suppressed
+    assert daily_radar.passes_strict_exploitability_gate(
+        "config/settings.py", "CWE-798", 'ENV_FOO_API_KEY = "FOO_API_KEY"', ""
+    ) is False
+    assert daily_radar.passes_strict_exploitability_gate(
+        "config/env.ts", "CWE-798", 'export const OPENAI_API_KEY_ENV = "OPENAI_API_KEY";', ""
+    ) is False
+    # Real secret values kept (assembled dynamically to avoid triggering secret scanners)
+    fake_stripe = "sk_" + "live_51abcdef1234567890abcdef"
+    assert daily_radar.passes_strict_exploitability_gate(
+        "config/settings.py", "CWE-798", f'STRIPE_KEY = "{fake_stripe}"', ""
+    ) is True
+    assert daily_radar.passes_strict_exploitability_gate(
+        "config/settings.py", "CWE-798", 'AWS_ACCESS_KEY_ID = "AKIAIOSFODNN7EXAMPLE"', ""
+    ) is True
+
+
+def test_build_report_mailto_encoding_and_advisory_only_fallback():
+    from urllib.parse import quote
+
+    code_sample = "\n".join([
+        "line 1",
+        "line 2",
+        "cursor.execute(f'SELECT * FROM t WHERE id={uid}')",
+        "line 4",
+        "line 5",
+    ])
+    context_5line = daily_radar._extract_context_snippet(code_sample, line_number=3, radius=2)
+    assert len(context_5line.splitlines()) == 5
+    assert "> 3 |" in context_5line
+
+    email_item = {
+        "repo": {
+            "full_name": "acme/cloud",
+            "html_url": "https://github.com/acme/cloud",
+            "stargazers_count": 600,
+            "language": "Python",
+            "owner": {"login": "acme", "type": "Organization"},
+        },
+        "outreach_meta": {
+            "security_md_found": False,
+            "security_emails": [],
+            "private_reporting_note": "",
+            "prefers_private_advisory": False,
+            "owner_name": "Acme Security",
+            "owner_email": "security@acme.dev",
+            "owner_type": "Organization",
+            "is_organization": True,
+            "website_url": "https://acme.dev",
+            "has_website": True,
+            "business_emails": ["security@acme.dev"],
+            "has_business_email": True,
+            "recommended_to": "security@acme.dev",
+        },
+        "findings": [
+            {
+                "file": "api/db.py",
+                "line": 3,
+                "cwe": "CWE-89",
+                "severity": "CRITICAL",
+                "category": "SQL Injection",
+                "snippet": "cursor.execute(f'SELECT * FROM t WHERE id={uid}')",
+                "context": context_5line,
+                "fix": 'cursor.execute("SELECT * FROM t WHERE id = ?", (uid,))',
+                "url": "https://github.com/acme/cloud/blob/main/api/db.py#L3",
+            }
+        ],
+    }
+
+    advisory_item = {
+        "repo": {
+            "full_name": "safe-org/service",
+            "html_url": "https://github.com/safe-org/service",
+            "stargazers_count": 700,
+            "language": "Go",
+            "owner": {"login": "safe-org", "type": "Organization"},
+        },
+        "outreach_meta": {
+            "security_md_found": True,
+            "security_md_url": "https://github.com/safe-org/service/blob/main/SECURITY.md",
+            "security_emails": ["sec@safe-org.dev"],
+            "private_reporting_note": "Prefers GitHub Private Vulnerability Reporting (Security Advisories)",
+            "prefers_private_advisory": True,
+            "owner_name": "Safe Org",
+            "owner_email": "sec@safe-org.dev",
+            "owner_type": "Organization",
+            "is_organization": True,
+            "website_url": "https://safe-org.dev",
+            "has_website": True,
+            "business_emails": ["sec@safe-org.dev"],
+            "has_business_email": True,
+            "recommended_to": "sec@safe-org.dev",
+        },
+        "findings": [
+            {
+                "file": "internal/exec.go",
+                "line": 12,
+                "cwe": "CWE-78",
+                "severity": "CRITICAL",
+                "category": "COMMAND_INJECTION",
+                "snippet": 'exec.Command("sh", "-c", userCmd)',
+                "context": '  10 | func run(userCmd string) {\n  11 |   // shell\n> 12 |   exec.Command("sh", "-c", userCmd)\n  13 | }',
+                "url": "https://github.com/safe-org/service/blob/main/internal/exec.go#L12",
+            }
+        ],
+    }
+
+    metrics = daily_radar.compute_noise_metrics([
+        {"loc": 1000, "findings": 0},
+        {"loc": 2000, "findings": 2},
+        {"loc": 1000, "findings": 4},
+    ])
+    assert metrics["total_loc"] == 4000
+    assert metrics["median_per_kloc"] == 1.0
+    assert metrics["p95_per_kloc"] == 3.7
+
+    md_email = daily_radar.build_report([email_item], scanned_count=3, top_k=6, noise_metrics=metrics)
+    assert "4,000" in md_email
+    assert "median `1.00` findings/1k LOC" in md_email
+    assert "p95 `3.70` findings/1k LOC" in md_email
+    expected_subj = quote("Security note for acme/cloud: CWE-89 in db.py (L3)", safe="")
+    assert f"[1-Tap Send Email](mailto:security@acme.dev?subject={expected_subj}&body=" in md_email
+    assert "%20" in md_email
+    assert "%0A" in md_email
+    assert "> 3 |" in md_email
+
+    md_advisory = daily_radar.build_report([advisory_item], scanned_count=1, top_k=6)
+    assert "[Open GitHub Security Advisory](https://github.com/safe-org/service/security/advisories/new)" in md_advisory
+    assert "mailto:" not in md_advisory
+
+    md_empty = daily_radar.build_report([], scanned_count=12, top_k=6, noise_metrics=metrics)
+    assert "0 verified high-confidence leads today" in md_empty
+
+
