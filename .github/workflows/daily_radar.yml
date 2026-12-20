@@ -2,7 +2,7 @@ name: Kavach AI Daily Radar
 
 on:
   schedule:
-    # 9:00 AM IST (2:15 AM UTC) daily
+    # 9:00 AM IST (03:30 UTC) daily
     - cron: '15 2 * * *'
   workflow_dispatch:
 
@@ -11,8 +11,9 @@ permissions:
   issues: write
 
 jobs:
-  radar-and-regression:
+  regression-gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,18 +25,100 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install --upgrade pip
+          python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
       - name: Run pytest regression gate
         run: pytest -o pythonpath=. tests/ -q
 
-      - name: Scan active public repos for Daily Radar
+  radar-scan:
+    needs: regression-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, typescript, go]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Restore 7-day scanned repo cache
+        uses: actions/cache@v4
+        with:
+          path: .radar_cache
+          key: radar-seen-${{ matrix.language }}-${{ github.run_id }}
+          restore-keys: |
+            radar-seen-${{ matrix.language }}-
+
+      - name: Scan up to 100 active ${{ matrix.language }} repos
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python scripts/daily_radar.py --min-stars 200 --per-lang 4 --top-k 6 --out radar_report.md
+        run: |
+          python scripts/daily_radar.py \
+            --languages "${{ matrix.language }}" \
+            --min-stars 200 \
+            --per-lang 100 \
+            --workers 5 \
+            --repo-timeout 30 \
+            --cache-file ".radar_cache/${{ matrix.language }}.json" \
+            --cache-days 7 \
+            --top-k 10 \
+            --json-out "radar_${{ matrix.language }}.json"
 
-      - name: Open Daily Radar Issue
+      - name: Upload language radar artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: radar-${{ matrix.language }}
+          path: radar_${{ matrix.language }}.json
+          if-no-files-found: warn
+
+  publish-radar:
+    needs: radar-scan
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download matrix radar artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: radar-*
+          merge-multiple: true
+
+      - name: Merge top 10 findings across all 3 languages
+        run: |
+          shopt -s nullglob
+          FILES=(radar_*.json)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "No radar artifacts produced." > radar_report.md
+          else
+            python scripts/daily_radar.py --merge "${FILES[@]}" --top-k 10 --out radar_report.md
+          fi
+
+      - name: Open Single Daily Radar Issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
