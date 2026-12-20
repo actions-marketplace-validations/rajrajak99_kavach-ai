@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: rajrajak99/kavach-ai@v1.6.0
+      - uses: rajrajak99/kavach-ai@v1.6.1
         with:
           github-token: \${{ secrets.GITHUB_TOKEN }}
           fail-on: CRITICAL`;

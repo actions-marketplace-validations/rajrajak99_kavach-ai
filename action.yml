@@ -1,5 +1,5 @@
 name: 'Kavach AI Security Inspector'
-description: 'Sub-16ms zero-noise SAST & secret scanner with 1-click PR auto-patches for Python, JS/TS, Go, Terraform. 100% offline.'
+description: 'Zero-noise AST security scanner & 1-click PR patcher for Python, JS/TS, Go, C/C++ & Terraform. 100% offline.'
 author: 'Raja Rajak (@rajrajak99)'
 inputs:
   github-token:
@@ -76,4 +76,4 @@ runs:
         python "${{ github.action_path }}/ci_bot.py" "${BOT_ARGS[@]}"
 branding:
   icon: 'shield'
-  color: 'purple'
+  color: 'blue'

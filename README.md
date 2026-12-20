@@ -19,10 +19,20 @@ Kavach AI is an Apache-2.0 static security inspector and surgical auto-remediati
 
 ---
 
-## ⚡ Try It in 5 Seconds (1 Command or Web Repo Scan)
+## ⚡ 5-Line GitHub Action (Copy-Paste into `.github/workflows/kavach.yml`)
 
-### Option 1: Scan Any Public GitHub Repo in Browser (Zero Install)
-Open **[kavach-security.vercel.app](https://kavach-security.vercel.app)** and paste any public GitHub repo (`owner/repo` or `https://github.com/...`) to audit up to 300 files in seconds.
+```yaml
+steps:
+  - uses: actions/checkout@v4
+  - uses: rajrajak99/kavach-ai@v1.6.1
+    with:
+      fail-on: CRITICAL
+```
+
+## 🚀 Try It in 5 Seconds (Web Repo Scan or 1-Line CLI)
+
+### Option 1: Scan Any Public GitHub Repo in Browser (Zero Signup / Zero Install)
+Open **[kavach-security.vercel.app](https://kavach-security.vercel.app)** and paste any public GitHub repo URL (`https://github.com/owner/repo` or `owner/repo`) for an instant free security report across up to 300 files.
 
 ### Option 2: Run Locally on Your Own Codebase (1-Line CLI)
 
