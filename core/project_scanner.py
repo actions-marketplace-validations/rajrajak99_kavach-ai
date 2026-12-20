@@ -627,23 +627,34 @@ class ProjectASTScanner:
                 js_funcs[(fpath, fname)] = (idx + 1, end_idx, raw_params, body_text)
                 if not (is_exported_module or "export " in line):
                     continue
+                has_child_process = "child_process" in code
                 for p in raw_params:
                     sink_match = None
+                    p_re = re.compile(rf"\b{re.escape(p)}\b")
                     for offset, bline in enumerate(body_lines):
-                        if not re.search(rf"\b{re.escape(p)}\b", bline):
+                        if not p_re.search(bline):
                             continue
                         if re.search(r"(?:query|raw|queryRawUnsafe|executeRawUnsafe)\s*\(", bline) and re.search(r"(\$\{|\+)", bline):
                             sink_match = (idx + offset + 1, "SQL", "CWE-89", bline.strip(), p)
                             break
-                        if re.search(r"(?:child_?[pP]rocess\.)?(?:exec|execSync)\s*\(", bline):
-                            sink_match = (idx + offset + 1, "Command", "CWE-78", bline.strip(), p)
-                            break
-                        if re.search(r"\b(?:fetch|axios\.(?:get|post|request))\s*\(", bline):
-                            sink_match = (idx + offset + 1, "SSRF", "CWE-918", bline.strip(), p)
-                            break
-                        if re.search(r"\bfs\.(?:readFile|readFileSync|writeFile|writeFileSync)\s*\(", bline):
-                            sink_match = (idx + offset + 1, "Path Traversal", "CWE-22", bline.strip(), p)
-                            break
+                        m_cmd = re.search(r"(?:child_?[pP]rocess\.(?:exec|execSync)|(?<!\.)\b(?:exec|execSync))\s*\(", bline)
+                        if m_cmd and has_child_process:
+                            cmd_args = self._extract_call_args(bline, m_cmd.end() - 1) or []
+                            if cmd_args and p_re.search(cmd_args[0]):
+                                sink_match = (idx + offset + 1, "Command", "CWE-78", bline.strip(), p)
+                                break
+                        m_fetch = re.search(r"(?<!\.)\bfetch\s*\(|\baxios\.(?:get|post|request)\s*\(", bline)
+                        if m_fetch:
+                            f_args = self._extract_call_args(bline, m_fetch.end() - 1) or []
+                            if f_args and p_re.search(f_args[0]) and not re.match(r"^[`\"']/", f_args[0].strip()):
+                                sink_match = (idx + offset + 1, "SSRF", "CWE-918", bline.strip(), p)
+                                break
+                        m_fs = re.search(r"\bfs\.(?:readFile|readFileSync|writeFile|writeFileSync)\s*\(", bline)
+                        if m_fs:
+                            fs_args = self._extract_call_args(bline, m_fs.end() - 1) or []
+                            if fs_args and p_re.search(fs_args[0]):
+                                sink_match = (idx + offset + 1, "Path Traversal", "CWE-22", bline.strip(), p)
+                                break
                     if sink_match:
                         js_sinks[(fpath, fname)] = {
                             "file": fpath,

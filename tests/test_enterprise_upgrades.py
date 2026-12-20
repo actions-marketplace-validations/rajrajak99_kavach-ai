@@ -238,6 +238,42 @@ def test_cross_file_js_ts_namespace_and_arrow_multi_hop():
     assert cf[0].sink_file == "lib/http.ts"
     assert cf[0].sink_function == "callUpstream"
 
+
+def test_cross_file_js_ts_no_false_positives_on_regex_exec_write_data_or_relative_fetch():
+    scanner = ProjectASTScanner()
+    file_contents = {
+        "components/Widget.tsx": (
+            "import { getVariable } from '../utils/vars';\n"
+            "import { writeLogs } from '../utils/logger';\n"
+            "import { useLiveQuotes } from '../hooks/quotes';\n"
+            "export function Widget(prompt: string, payload: any, sym: string) {\n"
+            "  const v = getVariable(prompt);\n"
+            "  writeLogs('app.json', payload);\n"
+            "  return useLiveQuotes(sym);\n"
+            "}\n"
+        ),
+        "utils/vars.ts": (
+            "export function getVariable(text: string) {\n"
+            "  const re = /\\{(\\w+)\\}/g;\n"
+            "  return re.exec(text);\n"
+            "}\n"
+        ),
+        "utils/logger.ts": (
+            "import fs from 'fs';\n"
+            "export function writeLogs(name: string, data: any) {\n"
+            "  const logPath = `/tmp/${name}`;\n"
+            "  fs.writeFileSync(logPath, JSON.stringify(data));\n"
+            "}\n"
+        ),
+        "hooks/quotes.ts": (
+            "export async function useLiveQuotes(symbol: string) {\n"
+            "  return fetch(`/api/quotes?s=${encodeURIComponent(symbol)}`);\n"
+            "}\n"
+        ),
+    }
+    res = scanner.analyze_file_bundle(file_contents, project_name="ts_fp_guard")
+    assert res["cross_file_findings"] == []
+
 # ----------------- 2. ENTERPRISE FRAMEWORK RULES TESTS -----------------
 def test_rule_yaml_unsafe_load(parser, analyzer):
     code = "import yaml\ndata = yaml.load(raw_config)"
