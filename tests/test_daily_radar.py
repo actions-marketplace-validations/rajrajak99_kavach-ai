@@ -472,3 +472,139 @@ def test_build_report_mailto_encoding_and_advisory_only_fallback():
     assert "0 verified high-confidence leads today" in md_empty
 
 
+def test_fetch_active_repos_pagination_auth_and_backoff(monkeypatch):
+    calls = []
+    sleeps = []
+
+    class DummyResp:
+        def __init__(self, status_code, payload=None, headers=None):
+            self.status_code = status_code
+            self.ok = 200 <= status_code < 300
+            self._payload = payload or {}
+            self.headers = headers or {}
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url, params=None, headers=None, timeout=15):
+        calls.append({"url": url, "params": dict(params or {}), "headers": dict(headers or {})})
+        page = (params or {}).get("page", 1)
+        if len(calls) == 1:
+            return DummyResp(429, headers={"Retry-After": "1"})
+        if page == 1:
+            return DummyResp(
+                200,
+                {"items": [{"full_name": f"org/repo-{i}", "stargazers_count": 500} for i in range(100)]},
+            )
+        return DummyResp(
+            200,
+            {"items": [{"full_name": f"org/repo-{100 + i}", "stargazers_count": 400} for i in range(20)]},
+        )
+
+    monkeypatch.setattr(daily_radar.requests, "get", fake_get)
+    repos = daily_radar.fetch_active_repos(
+        "python",
+        min_stars=200,
+        per_lang=120,
+        token="ghp_testtoken123",
+        sleep_fn=lambda s: sleeps.append(s),
+    )
+    assert len(repos) == 120
+    assert calls[0]["headers"]["Authorization"] == "Bearer ghp_testtoken123"
+    assert calls[0]["params"]["per_page"] == 100
+    assert calls[0]["params"]["page"] == 1
+    assert calls[-1]["params"]["page"] == 2
+    assert calls[-1]["params"]["per_page"] == 20
+    assert 1.0 in sleeps
+
+
+def test_seven_day_seen_cache_and_matrix_merge(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    cache_file = tmp_path / "seen.json"
+    now = datetime(2026, 12, 20, 9, 0, tzinfo=timezone.utc)
+    daily_radar.save_seen_cache(
+        cache_file,
+        {
+            "org/recent-repo": (now - timedelta(days=2)).isoformat(),
+            "org/expired-repo": (now - timedelta(days=9)).isoformat(),
+        },
+    )
+    loaded = daily_radar.load_seen_cache(cache_file, max_age_days=7, now=now)
+    assert "org/recent-repo" in loaded
+    assert "org/expired-repo" not in loaded
+
+    # Verify main skips cached repos and writes json-out + merge combines languages into top 10
+    py_json = tmp_path / "radar_python.json"
+    go_json = tmp_path / "radar_go.json"
+    out_md = tmp_path / "merged.md"
+
+    monkeypatch.setattr(
+        daily_radar,
+        "fetch_active_repos",
+        lambda lang, min_stars, per_lang, token: [
+            {"full_name": "org/recent-repo", "html_url": "https://github.com/org/recent-repo", "stargazers_count": 900, "default_branch": "main", "owner": {"login": "org", "type": "Organization"}},
+            {"full_name": "org/fresh-py", "html_url": "https://github.com/org/fresh-py", "stargazers_count": 800, "default_branch": "main", "language": "Python", "owner": {"login": "org", "type": "Organization"}},
+        ] if lang == "python" else [],
+    )
+    scanned_names = []
+
+    def fake_scan(full_name, branch, **kwargs):
+        scanned_names.append(full_name)
+        return [{
+            "file": "app/api.py",
+            "line": 10,
+            "cwe": "CWE-89",
+            "severity": "CRITICAL",
+            "category": "SQLi",
+            "snippet": "cursor.execute(q)",
+            "context": "> 10 | cursor.execute(q)",
+            "fix": "cursor.execute(q, params)",
+            "url": f"https://github.com/{full_name}/blob/main/app/api.py#L10",
+        }]
+
+    monkeypatch.setattr(daily_radar, "scan_repo_tarball", fake_scan)
+    monkeypatch.setattr(
+        daily_radar,
+        "fetch_repo_outreach_meta",
+        lambda full_name, owner_login, token="", repo=None: {
+            "security_md_found": False,
+            "owner_name": "Org",
+            "owner_type": "Organization",
+            "is_organization": True,
+            "website_url": "https://org.dev",
+            "has_website": True,
+            "business_emails": ["sec@org.dev"],
+            "has_business_email": True,
+            "recommended_to": "sec@org.dev",
+        },
+    )
+
+    rc1 = daily_radar.main([
+        "--languages", "python",
+        "--per-lang", "100",
+        "--cache-file", str(cache_file),
+        "--cache-days", "7",
+        "--top-k", "10",
+        "--json-out", str(py_json),
+    ])
+    assert rc1 == 0
+    assert scanned_names == ["org/fresh-py"]
+
+    go_json.write_text(
+        '{"scanned_count": 100, "repo_stats": [{"loc": 5000, "findings": 1}], "hits": [{'
+        '"repo": {"full_name": "org/fresh-go", "html_url": "https://github.com/org/fresh-go", "stargazers_count": 1200, "language": "Go"},'
+        '"outreach_meta": {"security_md_found": false, "owner_name": "Org", "is_organization": true, "has_website": true, "has_business_email": true, "business_emails": ["sec@org.dev"], "recommended_to": "sec@org.dev"},'
+        '"findings": [{"file": "main.go", "line": 22, "cwe": "CWE-78", "severity": "CRITICAL", "category": "CMDi", "snippet": "exec.Command(\\"sh\\", \\"-c\\", u)", "context": "> 22 | exec.Command(...)", "url": "https://github.com/org/fresh-go/blob/main/main.go#L22"}]'
+        '}]}',
+        encoding="utf-8",
+    )
+
+    rc2 = daily_radar.main(["--merge", str(py_json), str(go_json), "--top-k", "10", "--out", str(out_md)])
+    assert rc2 == 0
+    merged = out_md.read_text(encoding="utf-8")
+    assert "Scanned **101** active public repositories" in merged
+    assert "org/fresh-go" in merged
+    assert "org/fresh-py" in merged
+
+

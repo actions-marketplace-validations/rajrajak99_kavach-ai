@@ -12,16 +12,19 @@ Note: Strictly read-only. Never submits automated PRs or emails.
 
 import argparse
 import base64
+import concurrent.futures
 import io
+import json
 import math
 import os
 import re
 import statistics
 import sys
 import tarfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 import requests
@@ -226,6 +229,58 @@ def _github_headers(token: str = "") -> Dict[str, str]:
     return headers
 
 
+def _compute_backoff_seconds(resp: Optional[requests.Response], attempt: int, base_delay: float = 2.0, max_wait: float = 60.0) -> float:
+    """Computes capped exponential backoff honoring Retry-After and X-RateLimit-Reset."""
+    if resp is not None:
+        retry_after = resp.headers.get("Retry-After")
+        if retry_after:
+            try:
+                return max(0.5, min(float(retry_after), max_wait))
+            except ValueError:
+                pass
+        if resp.headers.get("X-RateLimit-Remaining") == "0":
+            reset_raw = resp.headers.get("X-RateLimit-Reset")
+            if reset_raw:
+                try:
+                    delta = float(reset_raw) - time.time() + 1.0
+                    if delta > 0:
+                        return max(1.0, min(delta, max_wait))
+                except ValueError:
+                    pass
+    return min(max_wait, base_delay * (2 ** attempt))
+
+
+def _github_get_with_backoff(
+    url: str,
+    *,
+    params: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    timeout: float = 15,
+    max_retries: int = 4,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> Optional[requests.Response]:
+    """Performs a GET request with exponential backoff on HTTP 403/429 rate limits."""
+    for attempt in range(max_retries + 1):
+        try:
+            req_kwargs: Dict[str, Any] = {"headers": headers, "timeout": timeout}
+            if params is not None:
+                req_kwargs["params"] = params
+            resp = requests.get(url, **req_kwargs)
+        except Exception:
+            if attempt >= max_retries:
+                return None
+            sleep_fn(min(30.0, 1.5 * (2 ** attempt)))
+            continue
+
+        if resp.status_code not in (403, 429):
+            return resp
+        if attempt >= max_retries:
+            return resp
+        wait_s = _compute_backoff_seconds(resp, attempt)
+        sleep_fn(wait_s)
+    return None
+
+
 def is_scannable_member(rel_path: str, size: int) -> bool:
     if size <= 0 or size > 150_000:
         return False
@@ -245,29 +300,122 @@ def is_scannable_member(rel_path: str, size: int) -> bool:
     return True
 
 
-def fetch_active_repos(language: str, min_stars: int, per_lang: int, token: str) -> List[Dict[str, Any]]:
+def fetch_active_repos(
+    language: str,
+    min_stars: int,
+    per_lang: int,
+    token: str,
+    *,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> List[Dict[str, Any]]:
+    if per_lang <= 0:
+        return []
     since = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
     query = f"language:{language} stars:>={min_stars} size:<50000 pushed:>={since} archived:false fork:false"
-    try:
-        resp = requests.get(
+    headers = _github_headers(token)
+    items_out: List[Dict[str, Any]] = []
+    seen_names: set = set()
+    page = 1
+    max_pages = 10  # GitHub Search API caps results at 1,000 (10 x 100)
+
+    while len(items_out) < per_lang and page <= max_pages:
+        page_size = min(100, per_lang - len(items_out))
+        resp = _github_get_with_backoff(
             "https://api.github.com/search/repositories",
-            params={"q": query, "sort": "updated", "order": "desc", "per_page": per_lang},
-            headers=_github_headers(token),
+            params={
+                "q": query,
+                "sort": "updated",
+                "order": "desc",
+                "per_page": page_size,
+                "page": page,
+            },
+            headers=headers,
             timeout=15,
+            sleep_fn=sleep_fn,
         )
-        if not resp.ok:
-            return []
-        return resp.json().get("items", [])
-    except Exception:
-        return []
+        if resp is None or not resp.ok:
+            break
+        batch = resp.json().get("items", [])
+        if not batch:
+            break
+        for repo in batch:
+            fn = repo.get("full_name")
+            if fn and fn in seen_names:
+                continue
+            if fn:
+                seen_names.add(fn)
+            items_out.append(repo)
+            if len(items_out) >= per_lang:
+                break
+        if len(batch) < page_size:
+            break
+        page += 1
+        if len(items_out) < per_lang:
+            sleep_fn(0.25)
+
+    return items_out
 
 
-def _download_bounded_tarball(url: str, max_bytes: int = 20 * 1024 * 1024) -> Optional[bytes]:
+def load_seen_cache(
+    cache_path: Optional[Path],
+    max_age_days: int = 7,
+    now: Optional[datetime] = None,
+) -> Dict[str, str]:
+    """Loads 7-day repo scan cache and prunes entries older than max_age_days."""
+    if not cache_path:
+        return {}
+    path = Path(cache_path)
+    if not path.exists():
+        return {}
     try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return {}
+    except Exception:
+        return {}
+
+    ref_now = now or datetime.now(timezone.utc)
+    cutoff = ref_now - timedelta(days=max_age_days)
+    pruned: Dict[str, str] = {}
+    for repo_name, ts_str in raw.items():
+        if not isinstance(repo_name, str) or not isinstance(ts_str, str):
+            continue
+        try:
+            ts = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            if ts >= cutoff:
+                pruned[repo_name] = ts.isoformat()
+        except Exception:
+            continue
+    return pruned
+
+
+def save_seen_cache(cache_path: Optional[Path], seen_map: Dict[str, str]) -> None:
+    if not cache_path:
+        return
+    path = Path(cache_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(seen_map, indent=2, sort_keys=True), encoding="utf-8")
+
+
+def _download_bounded_tarball(
+    url: str,
+    max_bytes: int = 20 * 1024 * 1024,
+    deadline: Optional[float] = None,
+    token: str = "",
+) -> Optional[bytes]:
+    if deadline is not None and time.monotonic() >= deadline:
+        return None
+    headers = {"User-Agent": _USER_AGENT}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        rem = max(1.0, deadline - time.monotonic()) if deadline is not None else 20.0
         with requests.get(
             url,
-            headers={"User-Agent": _USER_AGENT},
-            timeout=(10, 20),
+            headers=headers,
+            timeout=(min(10.0, rem), min(20.0, rem)),
             stream=True,
         ) as r:
             if not r.ok:
@@ -278,6 +426,8 @@ def _download_bounded_tarball(url: str, max_bytes: int = 20 * 1024 * 1024) -> Op
             chunks: List[bytes] = []
             total = 0
             for chunk in r.iter_content(chunk_size=65_536):
+                if deadline is not None and time.monotonic() >= deadline:
+                    return None
                 if not chunk:
                     continue
                 total += len(chunk)
@@ -422,14 +572,19 @@ def scan_repo_tarball(
     default_branch: str,
     max_files: int = 80,
     stats_out: Optional[Dict[str, int]] = None,
+    timeout_s: float = 30.0,
+    token: str = "",
 ) -> List[Dict[str, Any]]:
+    deadline = time.monotonic() + max(1.0, float(timeout_s))
     urls = [
         f"https://codeload.github.com/{full_name}/tar.gz/refs/heads/{default_branch}",
         f"https://codeload.github.com/{full_name}/tar.gz/HEAD",
     ]
     tar_bytes = None
     for url in urls:
-        tar_bytes = _download_bounded_tarball(url)
+        if time.monotonic() >= deadline:
+            break
+        tar_bytes = _download_bounded_tarball(url, deadline=deadline, token=token)
         if tar_bytes:
             break
     if not tar_bytes:
@@ -444,6 +599,8 @@ def scan_repo_tarball(
     try:
         with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tf:
             for member in tf.getmembers():
+                if time.monotonic() >= deadline:
+                    break
                 if not member.isfile():
                     continue
                 parts = member.name.split("/", 1)
@@ -478,7 +635,7 @@ def scan_repo_tarball(
                             "url": f"https://github.com/{full_name}/blob/{default_branch}/{rel_path}#L{f.line_number}",
                         })
                 scanned += 1
-                if scanned >= max_files or len(candidates) >= 10:
+                if scanned >= max_files or len(candidates) >= 10 or time.monotonic() >= deadline:
                     break
     except Exception:
         return []
@@ -660,12 +817,13 @@ def fetch_repo_outreach_meta(
 
     for sec_path in ("SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"):
         try:
-            resp = requests.get(
+            resp = _github_get_with_backoff(
                 f"https://api.github.com/repos/{full_name}/contents/{sec_path}",
                 headers=headers,
                 timeout=10,
+                max_retries=2,
             )
-            if resp.ok:
+            if resp is not None and resp.ok:
                 data = resp.json()
                 text = _decode_github_content_text(data)
                 security_md_found = True
@@ -685,12 +843,13 @@ def fetch_repo_outreach_meta(
     owner_profile_url = f"https://github.com/{owner_name}" if owner_name else ""
     if owner_name:
         try:
-            uresp = requests.get(
+            uresp = _github_get_with_backoff(
                 f"https://api.github.com/users/{owner_name}",
                 headers=headers,
                 timeout=10,
+                max_retries=2,
             )
-            if uresp.ok:
+            if uresp is not None and uresp.ok:
                 udata = uresp.json()
                 raw_email = str(udata.get("email") or "").strip()
                 valid_owner = _extract_valid_emails(raw_email)
@@ -830,8 +989,9 @@ def build_report(
         pr_title, pr_summary, email_draft = _build_pr_and_email_drafts(item)
         action_link = _build_outreach_action_link(repo["full_name"], meta, email_draft)
 
+        repo_html_url = repo.get("html_url") or f"https://github.com/{repo['full_name']}"
         lines.append(
-            f"### #{rank} [{repo['full_name']}]({repo['html_url']}) "
+            f"### #{rank} [{repo['full_name']}]({repo_html_url}) "
             f"(⭐ {repo['stargazers_count']} · `{repo.get('language') or 'mixed'}` · score `{score_candidate_repo(item)}`)"
         )
         lines.append(f"- **SECURITY.md:** {sec_status} (emails: `{sec_emails}`)")
@@ -868,49 +1028,148 @@ def build_report(
     return "\n".join(lines)
 
 
+def _scan_one_repo_with_meta(
+    repo: Dict[str, Any],
+    token: str,
+    repo_timeout: float,
+) -> Tuple[str, List[Dict[str, Any]], Dict[str, int], Optional[Dict[str, Any]]]:
+    full_name = repo["full_name"]
+    stats: Dict[str, int] = {}
+    try:
+        cands = scan_repo_tarball(
+            full_name,
+            repo.get("default_branch", "main"),
+            stats_out=stats,
+            timeout_s=repo_timeout,
+            token=token,
+        )
+    except TypeError:
+        cands = scan_repo_tarball(full_name, repo.get("default_branch", "main"))
+
+    meta: Optional[Dict[str, Any]] = None
+    if cands:
+        owner_login = ((repo.get("owner") or {}).get("login")) or full_name.split("/", 1)[0]
+        try:
+            meta = fetch_repo_outreach_meta(full_name, owner_login, token, repo=repo)
+        except TypeError:
+            meta = fetch_repo_outreach_meta(full_name, owner_login, token)
+    return full_name, cands, stats, meta
+
+
+def merge_radar_payloads(json_paths: List[Path], top_k: int = 10) -> Tuple[List[Dict[str, Any]], int, Dict[str, Any]]:
+    """Merges per-language Daily Radar JSON payloads into a unified top-k list & noise metrics."""
+    merged_hits: List[Dict[str, Any]] = []
+    seen_repos: set = set()
+    total_scanned = 0
+    all_stats: List[Dict[str, int]] = []
+
+    for jp in json_paths:
+        if not jp.exists():
+            continue
+        try:
+            payload = json.loads(jp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        total_scanned += int(payload.get("scanned_count") or 0)
+        for st in payload.get("repo_stats") or []:
+            if isinstance(st, dict):
+                all_stats.append(st)
+        for item in payload.get("hits") or []:
+            fn = str((item.get("repo") or {}).get("full_name") or "")
+            if fn and fn in seen_repos:
+                continue
+            if fn:
+                seen_repos.add(fn)
+            merged_hits.append(item)
+
+    top_hits = rank_and_select_top_k(merged_hits, top_k=top_k)
+    noise_metrics = compute_noise_metrics(all_stats)
+    return top_hits, total_scanned, noise_metrics
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Kavach AI Daily Public Repo Radar")
     ap.add_argument("--min-stars", type=int, default=20)
     ap.add_argument("--per-lang", type=int, default=4)
     ap.add_argument("--top-k", type=int, default=6)
+    ap.add_argument("--languages", default="python,typescript,go", help="Comma-separated languages")
+    ap.add_argument("--workers", type=int, default=5, help="Bounded concurrent scan workers per job")
+    ap.add_argument("--repo-timeout", type=float, default=30.0, help="Strict per-repo scan timeout in seconds")
+    ap.add_argument("--cache-file", default="", help="Optional path to 7-day scanned repo JSON cache")
+    ap.add_argument("--cache-days", type=int, default=7, help="Skip repos scanned within N days")
+    ap.add_argument("--json-out", default="", help="Optional JSON output path for matrix merge")
+    ap.add_argument("--merge", nargs="+", default=None, help="Merge per-language JSON files into one report")
     ap.add_argument("--out", default="")
     args = ap.parse_args(argv)
 
+    if args.merge:
+        merge_paths = [Path(p) for p in args.merge]
+        top_hits, scanned_total, noise_metrics = merge_radar_payloads(merge_paths, top_k=args.top_k)
+        report = build_report(top_hits, scanned_total, top_k=args.top_k, noise_metrics=noise_metrics)
+        if args.out:
+            Path(args.out).write_text(report, encoding="utf-8")
+        else:
+            print(report)
+        return 0
+
     token = os.getenv("GITHUB_TOKEN", "")
+    langs = tuple(l.strip().lower() for l in str(args.languages).split(",") if l.strip())
+    cache_path = Path(args.cache_file) if str(args.cache_file or "").strip() else None
+    seen_cache = load_seen_cache(cache_path, max_age_days=args.cache_days)
+
     repos: List[Dict[str, Any]] = []
     seen = set()
-    for lang in ("python", "typescript", "go"):
+    for lang in langs:
         for r in fetch_active_repos(lang, args.min_stars, args.per_lang, token):
             fn = r.get("full_name")
-            if fn and fn not in seen and "kavach" not in fn.lower():
-                seen.add(fn)
-                repos.append(r)
+            if not fn or fn in seen or "kavach" in fn.lower():
+                continue
+            if fn in seen_cache:
+                continue
+            seen.add(fn)
+            repos.append(r)
 
     hits: List[Dict[str, Any]] = []
     repo_stats: List[Dict[str, int]] = []
-    for r in repos:
-        stats: Dict[str, int] = {}
-        try:
-            cands = scan_repo_tarball(r["full_name"], r.get("default_branch", "main"), stats_out=stats)
-        except TypeError:
-            cands = scan_repo_tarball(r["full_name"], r.get("default_branch", "main"))
-        if stats:
-            repo_stats.append(stats)
-        if cands:
-            owner_login = ((r.get("owner") or {}).get("login")) or r["full_name"].split("/", 1)[0]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    max_workers = max(1, min(int(args.workers), max(1, len(repos))))
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+        future_map = {
+            pool.submit(_scan_one_repo_with_meta, r, token, float(args.repo_timeout)): r
+            for r in repos
+        }
+        for fut in concurrent.futures.as_completed(future_map):
+            r = future_map[fut]
             try:
-                meta = fetch_repo_outreach_meta(r["full_name"], owner_login, token, repo=r)
-            except TypeError:
-                meta = fetch_repo_outreach_meta(r["full_name"], owner_login, token)
-            hits.append({"repo": r, "findings": cands, "outreach_meta": meta})
+                fn, cands, stats, meta = fut.result(timeout=float(args.repo_timeout) + 5.0)
+            except Exception:
+                continue
+            if cache_path is not None:
+                seen_cache[fn] = now_iso
+            if stats:
+                repo_stats.append(stats)
+            if cands and meta is not None:
+                hits.append({"repo": r, "findings": cands, "outreach_meta": meta})
+
+    if cache_path is not None:
+        save_seen_cache(cache_path, seen_cache)
 
     top_hits = rank_and_select_top_k(hits, top_k=args.top_k)
     noise_metrics = compute_noise_metrics(repo_stats)
 
+    if args.json_out:
+        payload = {
+            "scanned_count": len(repos),
+            "repo_stats": repo_stats,
+            "hits": top_hits,
+        }
+        Path(args.json_out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
     report = build_report(top_hits, len(repos), top_k=args.top_k, noise_metrics=noise_metrics)
     if args.out:
         Path(args.out).write_text(report, encoding="utf-8")
-    else:
+    elif not args.json_out:
         print(report)
     return 0
 
