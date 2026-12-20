@@ -74,5 +74,9 @@ kavach-web/.next/
 !kavach-web/lib/
 vscode-extension/*.vsix
 
+# Batch OSS Audit temp clones
+.audit_tmp/
+.radar_cache/
+
 
 
