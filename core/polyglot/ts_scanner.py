@@ -33,18 +33,111 @@ def _is_safe_allowlist_pattern(pattern_str: str) -> bool:
     return not any(ch in pattern_str for ch in _DANGEROUS_PATTERN_CHARS)
 
 
+def _strip_strings_and_comments_for_braces(line: str, in_block_comment: bool) -> tuple[str, bool]:
+    """Strip string literals and comments from a line for safe brace counting."""
+    out: List[str] = []
+    i = 0
+    n = len(line)
+    in_quote = ""
+    while i < n:
+        ch = line[i]
+        nxt = line[i + 1] if i + 1 < n else ""
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 2
+            else:
+                i += 1
+            continue
+        if in_quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = ""
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            break
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 2
+            continue
+        if ch in ("'", '"', "`"):
+            in_quote = ch
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out), in_block_comment
+
+
 def strip_ts_annotations(code: str) -> str:
     """
-    Strip TypeScript-only type annotations while preserving 1-to-1 line numbers.
+    Strip TypeScript-only type annotations and multi-line interface/type/declare
+    blocks while preserving 1-to-1 line numbers.
     """
     out_lines: List[str] = []
+    in_type_block = False
+    awaiting_open_brace = False
+    brace_depth = 0
+    in_block_comment = False
+
+    type_block_start_re = re.compile(
+        r"^(?:export\s+)?(?:default\s+)?(?:"
+        r"declare\b|"
+        r"(?:abstract\s+)?interface\s+[A-Za-z_$][A-Za-z0-9_$]*\b|"
+        r"type\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\s*<[^=\n]*>)?\s*="
+        r")"
+    )
+    import_type_re = re.compile(r"^import\s+type\b")
+
     for line in code.splitlines():
         s = line
         stripped = s.strip()
-        # Blank out pure type-only lines to preserve line numbers
-        if re.match(r"^(?:export\s+)?(?:type\s+\w+\s*=|interface\s+\w+\b|import\s+type\b)", stripped):
+        code_for_braces, in_block_comment = _strip_strings_and_comments_for_braces(line, in_block_comment)
+        opens = code_for_braces.count("{")
+        closes = code_for_braces.count("}")
+
+        if in_type_block:
+            brace_depth += opens - closes
+            out_lines.append("")
+            if brace_depth <= 0:
+                in_type_block = False
+                brace_depth = 0
+            continue
+
+        if awaiting_open_brace:
+            if not stripped:
+                out_lines.append("")
+                continue
+            if stripped.startswith("{"):
+                awaiting_open_brace = False
+                brace_depth = opens - closes
+                if brace_depth > 0:
+                    in_type_block = True
+                out_lines.append("")
+                continue
+            awaiting_open_brace = False
+
+        # Blank out pure type-only lines and multi-line interface/type/declare blocks
+        if import_type_re.match(stripped):
             out_lines.append("")
             continue
+        if type_block_start_re.match(stripped):
+            if opens > 0:
+                brace_depth = opens - closes
+                if brace_depth > 0:
+                    in_type_block = True
+            elif not code_for_braces.rstrip().endswith(";") and (
+                re.match(r"^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:interface\s+|declare\s+(?:global|module|namespace|class|abstract\s+class)\b)", stripped)
+                or code_for_braces.rstrip().endswith("=")
+            ):
+                # Multi-line block whose opening '{' appears on the next line
+                awaiting_open_brace = True
+            out_lines.append("")
+            continue
+
         # Strip `as Type` / `as unknown as Type` assertions
         s = re.sub(r"\s+as\s+(?:const|unknown|any|never|string|number|boolean|object|[A-Z][A-Za-z0-9_<>\[\]|\s]*)\b", "", s)
         # Strip variable type annotations: `const x: string =` -> `const x =`
@@ -286,10 +379,92 @@ class TSScanner:
         (re.compile(r"""["'](AKIA[0-9A-Z]{16})["']"""), "AWS Access Key ID"),
     ]
 
+    _BUNDLER_ASSET_IMPORT_RE = re.compile(
+        r"""^\s*import\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s+from\s+["'][^"'\n]+(?:\?(?:url|raw|inline|worker|sharedworker)(?:&[^"'\n]*)?|\.(?:png|jpe?g|gif|webp|avif|svg|ico|wasm|woff2?|ttf|otf|eot|mp[34]|webm|ogg|wav|pdf|bin|glb|gltf))["']""",
+        re.MULTILINE | re.IGNORECASE,
+    )
+    _AMBIENT_METHOD_SIG_RE = re.compile(
+        r"""^\s*(?:(?:export|declare|abstract|public|private|protected|static|async|readonly|override)\s+)*(?:exec|execSync|fetch)\s*(?:<[^>\n]*>)?\s*\([^)]*\)\s*:\s*[A-Za-z0-9_<>\[\]|&\s.,?{}()]+\s*;?\s*$"""
+    )
+    _ABSTRACT_OR_DECLARE_METHOD_RE = re.compile(
+        r"""^\s*(?:(?:export|public|private|protected|static|async|readonly|override)\s+)*(?:abstract|declare)\s+(?:(?:public|private|protected|static|async|readonly|override)\s+)*(?:exec|execSync|fetch)\s*(?:<[^>\n]*>)?\s*\("""
+    )
+    _BROWSER_GLOBAL_RE = re.compile(
+        r"""\b(?:localStorage|sessionStorage|document|window)\b|\bimport\.meta\.env\b|\buse(?:State|Effect|Callback|Memo|Ref|Context|Reducer|LayoutEffect)\s*\("""
+    )
+    _SERVER_FRAMEWORK_RE = re.compile(
+        r"""(?:\bfrom\s+["'](?:express|fastify|koa|hono|next/server|node:https?|https?)["']|\brequire\s*\(\s*["'](?:express|fastify|koa|hono|node:https?|https?)["']\s*\)|\breq\.(?:query|body|params)\b)"""
+    )
+    _DIRECTIVE_SCAN_LIMIT = 20
+
+    @classmethod
+    def _has_top_directive(cls, code: str, directive: str) -> bool:
+        """Check whether a JS/TS file begins with a directive like 'use client' or 'use server'."""
+        in_block = False
+        checked = 0
+        pat = re.compile(rf"""^["']{re.escape(directive)}["']\s*;?\s*(?://.*)?$""")
+        for raw_line in code.splitlines():
+            s = raw_line.strip()
+            if not s:
+                continue
+            if in_block:
+                if "*/" in s:
+                    in_block = False
+                continue
+            if s.startswith("//"):
+                continue
+            if s.startswith("/*"):
+                if "*/" not in s[2:]:
+                    in_block = True
+                continue
+            if pat.match(s):
+                return True
+            checked += 1
+            if checked >= 3 or checked >= cls._DIRECTIVE_SCAN_LIMIT:
+                break
+        return False
+
+    @classmethod
+    def _is_client_side_file(cls, code: str, file_path: str) -> bool:
+        """Return True for unmistakable browser/client-side files where SSRF (CWE-918) does not apply."""
+        if cls._has_top_directive(code, "use server"):
+            return False
+        if cls._has_top_directive(code, "use client"):
+            return True
+        fp = (file_path or "").replace("\\", "/").lower()
+        if fp.endswith((".vue", ".svelte")):
+            return True
+        if cls._SERVER_FRAMEWORK_RE.search(code):
+            return False
+        if re.search(r"(?:^|/)(?:client/src/components|frontend/js)/", fp):
+            return True
+        if re.search(r"(?:^|/)assets/[^/]+\.(?:js|mjs|jsx|ts|tsx)$", fp) and cls._BROWSER_GLOBAL_RE.search(code):
+            return True
+        return False
+
+    @classmethod
+    def _extract_static_asset_imports(cls, code: str) -> Set[str]:
+        return {m.group(1) for m in cls._BUNDLER_ASSET_IMPORT_RE.finditer(code)}
+
+    @staticmethod
+    def _extract_tainted_uppercase_vars(code: str) -> Set[str]:
+        tainted: Set[str] = set()
+        for m in re.finditer(
+            r"\b(?:const|let|var)\s+(_?[A-Z][A-Z0-9_]+)\s*=\s*([^\n;]+)",
+            code,
+        ):
+            rhs = m.group(2)
+            if re.search(r"\b(?:req|request|ctx|params|searchParams|body|query|headers|input)\b", rhs):
+                tainted.add(m.group(1))
+        return tainted
+
     def scan_code(self, code: str, file_path: str = "app.ts") -> List[TSFinding]:
         findings: List[TSFinding] = []
-        clean_code = strip_ts_annotations(code) if file_path.endswith((".ts", ".tsx")) else code
+        clean_code = strip_ts_annotations(code) if file_path.lower().endswith((".ts", ".tsx", ".mts", ".cts")) else code
         sanitized = extract_js_sanitized_vars(clean_code)
+        is_client_side = self._is_client_side_file(code, file_path)
+        static_asset_imports = self._extract_static_asset_imports(code)
+        tainted_upper_vars = self._extract_tainted_uppercase_vars(clean_code)
         lines = clean_code.splitlines()
         orig_lines = code.splitlines()
 
@@ -299,6 +474,13 @@ class TSScanner:
                 continue
             orig_snip = orig_lines[idx - 1].strip() if idx - 1 < len(orig_lines) else stripped
 
+            is_ambient_sig = bool(
+                self._AMBIENT_METHOD_SIG_RE.match(orig_snip)
+                or self._AMBIENT_METHOD_SIG_RE.match(line)
+                or self._ABSTRACT_OR_DECLARE_METHOD_RE.match(orig_snip)
+                or self._ABSTRACT_OR_DECLARE_METHOD_RE.match(line)
+            )
+
             # 1. Command Injection (CWE-78)
             is_exec_method_decl = bool(
                 re.search(
@@ -306,7 +488,7 @@ class TSScanner:
                     line,
                 )
             )
-            if not is_exec_method_decl and not expr_uses_only_sanitized_or_safe(line, sanitized):
+            if not is_exec_method_decl and not is_ambient_sig and not expr_uses_only_sanitized_or_safe(line, sanitized):
                 for pat in self.CMD_INJ_PATTERNS:
                     if pat.search(line):
                         findings.append(TSFinding(
@@ -425,13 +607,28 @@ class TSScanner:
                     line,
                 )
             )
-            if not is_fetch_method_decl and not is_static_relative_asset_fetch:
+            if not is_client_side and not is_fetch_method_decl and not is_ambient_sig and not is_static_relative_asset_fetch:
                 for pat in self.SSRF_PATTERNS:
                     m = pat.search(line)
                     if m:
                         arg = m.group(1).strip()
                         is_const = arg.startswith(('"', "'")) and arg.endswith(('"', "'"))
-                        if not is_const and not expr_uses_only_sanitized_or_safe(arg, sanitized):
+                        is_static_asset_arg = arg in static_asset_imports
+                        is_upper_const_url = (
+                            bool(re.fullmatch(r"_?[A-Z][A-Z0-9_]+", arg))
+                            and arg not in tainted_upper_vars
+                        )
+                        is_upper_const_tpl = False
+                        m_tpl = re.fullmatch(r"`\$\{(_?[A-Z][A-Z0-9_]+)\}(?:/[^$`{}]*)?`", arg)
+                        if m_tpl and m_tpl.group(1) not in tainted_upper_vars:
+                            is_upper_const_tpl = True
+                        if (
+                            not is_const
+                            and not is_static_asset_arg
+                            and not is_upper_const_url
+                            and not is_upper_const_tpl
+                            and not expr_uses_only_sanitized_or_safe(arg, sanitized)
+                        ):
                             findings.append(TSFinding(
                                 severity="HIGH",
                                 category="SSRF",
