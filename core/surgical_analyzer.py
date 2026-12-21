@@ -49,10 +49,113 @@ DUMMY_SECRET_EXACT = {
 }
 
 DUMMY_SECRET_SUBSTRINGS = {
-    "dummy", "example", "sample", "placeholder", "changeme", "change_me",
-    "your_key", "your_secret", "your-key", "your-secret", "secret_here",
-    "token_here", "apikey_here", "test_key", "test_token", "test_secret"
+    "dummy", "example", "example_", "sample", "placeholder", "changeme", "change_me",
+    "your_key", "your_secret", "your-key", "your-secret", "your_api_key",
+    "your_supabase_anon_key", "secret_here", "token_here", "apikey_here",
+    "test_key", "test_token", "test_secret"
 }
+
+_CREDENTIAL_KEY_NAME_RE = re.compile(
+    r"(?i)(?:api|secret|private|access|auth|token|password|pass|sign|encrypt|decrypt|"
+    r"hmac|jwt|cred|bearer|stripe|openai|anthropic|aws|gcp|azure|github|slack|"
+    r"twilio|sendgrid|supabase|firebase|webhook|license|master|admin|session|csrf|rsa|aes|tls|ssl|db)"
+)
+
+_DOC_PLACEHOLDER_RE = re.compile(
+    r"(?i)(?:your[_-][a-z0-9_-]*(?:key|token|secret|password|url|id)|"
+    r"your_supabase_anon_key|your_api_key|\bexample[_-][a-z0-9_-]*|"
+    r"\bchangeme\b|\bchange_me\b|\bplaceholder\b|\bdummy[_-][a-z0-9_-]*|<your[_-][^>]+>)"
+)
+
+_REAL_SECRET_TOKEN_RE = re.compile(
+    r"(?:sk_(?:live|test)_[0-9a-zA-Z]{24,}|rk_live_[0-9a-zA-Z]{24,}|whsec_[0-9a-zA-Z]{20,}|"
+    r"gh[pousr]_[0-9a-zA-Z]{30,}|github_pat_[0-9a-zA-Z_]{22,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|"
+    r"AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[0-9a-zA-Z-]{20,}|sk-[a-zA-Z0-9]{32,48})"
+)
+
+
+def _has_real_secret_token(line: str) -> bool:
+    return bool(_REAL_SECRET_TOKEN_RE.search(line))
+
+
+def _get_jsx_code_block_lines(code: str) -> Set[int]:
+    """Return 1-based line numbers inside JSX <code> or <pre> blocks."""
+    code_lines: Set[int] = set()
+    tag_re = re.compile(r"<(/?)(pre|code)\b[^>]*>", re.IGNORECASE)
+    depth = 0
+    for idx, line in enumerate(code.splitlines(), 1):
+        started_in = depth > 0
+        has_open = False
+        for m in tag_re.finditer(line):
+            is_close = m.group(1) == "/"
+            tag_text = m.group(0)
+            if not is_close and tag_text.rstrip().endswith("/>"):
+                continue
+            if is_close:
+                depth = max(0, depth - 1)
+            else:
+                depth += 1
+                has_open = True
+        if started_in or has_open or depth > 0:
+            code_lines.add(idx)
+    return code_lines
+
+
+_UNTRUSTED_URL_GETTER_WORDS = (
+    "user", "request", "req", "input", "param", "query", "target",
+    "callback", "webhook", "redirect", "external", "remote", "untrusted",
+    "raw", "next", "dest", "client", "payload", "body",
+)
+
+_CONFIG_URL_GETTER_RE = re.compile(
+    r"^_?(?:get|resolve|load|config|default)_[a-z0-9_]+_(?:url|uri|endpoint|base_url|host|origin)$",
+    re.IGNORECASE,
+)
+
+
+def _is_zero_arg_config_url_getter(node: ast.AST, tainted_getters: Set[str]) -> bool:
+    """Return True if node is a zero-arg internal config URL getter call like get_elephant_url()."""
+    if not isinstance(node, ast.Call) or node.args or node.keywords:
+        return False
+    if isinstance(node.func, ast.Name):
+        fn_name = node.func.id
+    elif isinstance(node.func, ast.Attribute):
+        fn_name = node.func.attr
+    else:
+        return False
+    if fn_name in tainted_getters:
+        return False
+    if not _CONFIG_URL_GETTER_RE.match(fn_name):
+        return False
+    parts = [p for p in fn_name.lower().split("_") if p]
+    if any(w in parts for w in _UNTRUSTED_URL_GETTER_WORDS):
+        return False
+    return True
+
+
+def _is_internal_config_url_expr(
+    expr: Optional[ast.AST],
+    trusted_url_vars: Set[str],
+    sanitized_vars: Set[str],
+    tainted_getters: Set[str],
+) -> bool:
+    """Return True for internal zero-arg config URL getters with optional static path suffixes."""
+    if expr is None:
+        return False
+    if _is_zero_arg_config_url_getter(expr, tainted_getters):
+        return True
+    if isinstance(expr, ast.JoinedStr) and expr.values:
+        v0 = expr.values[0]
+        if isinstance(v0, ast.FormattedValue) and (
+            _is_zero_arg_config_url_getter(v0.value, tainted_getters)
+            or (isinstance(v0.value, ast.Name) and (v0.value.id in trusted_url_vars or v0.value.id in sanitized_vars))
+        ):
+            # Only static constant path suffixes after the base getter are trusted
+            return all(isinstance(part, ast.Constant) and isinstance(part.value, str) for part in expr.values[1:])
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+        if _is_zero_arg_config_url_getter(expr.left, tainted_getters) and isinstance(expr.right, ast.Constant) and isinstance(expr.right.value, str):
+            return True
+    return False
 
 def is_dummy_or_placeholder_secret(val: str, var_name: str = "") -> bool:
     """
@@ -114,6 +217,15 @@ def is_dummy_or_placeholder_secret(val: str, var_name: str = "") -> bool:
             parts = [p for p in re.split(r'[_\-]', clean) if p]
             ident_words = {"aso", "refresh", "token", "session", "key", "auth", "user", "id", "store", "cookie", "header", "state", "client", "access", "login"}
             if all(p.lower() in ident_words for p in parts) or calculate_shannon_entropy(clean) < 3.4:
+                return True
+
+    # Property/storage key identifiers on generic *_KEY variables (e.g. URL_QUERY_ALLOWED_KEY = 'isUrlQueryAllowed', PDF_FORMAT_KEY = 'giapha-pdf-format')
+    if not has_known_prefix and var_name and len(clean) <= 48 and not any(ch.isdigit() for ch in clean):
+        v_clean = var_name.strip()
+        if (v_clean.upper().endswith("_KEY") or v_clean.endswith("Key")) and not _CREDENTIAL_KEY_NAME_RE.search(v_clean):
+            is_kebab_or_snake = bool(re.fullmatch(r"[a-z]+(?:[-_][a-z]+)+", clean))
+            is_camel_ident = bool(re.fullmatch(r"[a-z][a-zA-Z]*[A-Z][a-zA-Z]*", clean))
+            if (is_kebab_or_snake or is_camel_ident) and calculate_shannon_entropy(clean) < 4.0:
                 return True
 
     return False
@@ -352,7 +464,8 @@ class SurgicalAnalyzer:
         tainted_sql_vars: Dict[str, Any],
         safe_placeholder_vars: Optional[Set[str]] = None,
         uppercase_constants: Optional[Set[str]] = None,
-        sanitized_vars: Optional[Set[str]] = None
+        sanitized_vars: Optional[Set[str]] = None,
+        safe_sql_ident_vars: Optional[Set[str]] = None,
     ) -> bool:
         """
         Returns True ONLY if the SQL node is dynamically formatted/interpolated with untrusted input,
@@ -362,6 +475,7 @@ class SurgicalAnalyzer:
         safe_vars = safe_placeholder_vars or set()
         const_vars = uppercase_constants or set()
         sanitized = sanitized_vars or set()
+        safe_idents = safe_sql_ident_vars or set()
 
         def _is_safe_var(name: str) -> bool:
             if name in tainted_sql_vars:
@@ -369,6 +483,8 @@ class SurgicalAnalyzer:
             if name in sanitized:
                 return True
             if name in const_vars:
+                return True
+            if name in safe_idents:
                 return True
             if name in safe_vars:
                 return True
@@ -408,16 +524,16 @@ class SurgicalAnalyzer:
                 func_name = arg_node.func.attr
             if func_name in ("text", "literal_column", "select"):
                 if arg_node.args:
-                    return self._is_dynamic_sql(arg_node.args[0], tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized)
+                    return self._is_dynamic_sql(arg_node.args[0], tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized, safe_idents)
             # Chained parameter binding methods (.bindparams, .params, .where, .filter)
             if func_name in ("bindparams", "params", "values", "filter", "where", "filter_by"):
                 # Recursively check the receiver (e.g. text(f"...").bindparams(...))
                 if isinstance(arg_node.func, ast.Attribute):
-                    if self._is_dynamic_sql(arg_node.func.value, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized):
+                    if self._is_dynamic_sql(arg_node.func.value, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized, safe_idents):
                         return True
                 # Also check arguments to where/filter if passed dynamically
                 for a in arg_node.args:
-                    if self._is_dynamic_sql(a, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized):
+                    if self._is_dynamic_sql(a, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized, safe_idents):
                         return True
                 return False
 
@@ -824,7 +940,16 @@ class SurgicalAnalyzer:
         tainted_expr_vars: Dict[str, Tuple[int, ast.AST]] = {}
         trusted_url_vars: Set[str] = set()
         uppercase_constants: Set[str] = set()
+        uppercase_nonconst_names: Set[str] = set()
+        safe_sql_ident_vars: Set[str] = set()
         safe_placeholder_vars: Set[str] = set()
+        tainted_zero_arg_getters: Set[str] = set()
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if _CONFIG_URL_GETTER_RE.match(fn.name):
+                    fn_src = _unparse(fn)
+                    if re.search(r"\b(?:request\.|req\.|flask\.request|query_params|input\s*\()", fn_src):
+                        tainted_zero_arg_getters.add(fn.name)
         has_ssrf_guard = bool(
             re.search(r"\b(?:ipaddress|is_link_local|is_private|allowed_hosts|allowlist|whitelist|validate_url|urlparse)\b", full_code)
         )
@@ -856,6 +981,32 @@ class SurgicalAnalyzer:
         # Sort nodes by line number to guarantee execution source order for taint tracking
         ordered_nodes = sorted(list(ast.walk(tree)), key=lambda n: getattr(n, 'lineno', 0))
 
+        def _is_const_str_collection(val: ast.AST) -> bool:
+            if isinstance(val, (ast.Tuple, ast.List, ast.Set)):
+                return all(
+                    (isinstance(e, ast.Constant) and isinstance(e.value, str))
+                    or (isinstance(e, ast.Name) and bool(re.match(r'^_?[A-Z][A-Z0-9_]*$', e.id)) and e.id not in uppercase_nonconst_names)
+                    for e in val.elts
+                )
+            if isinstance(val, ast.Dict):
+                return all(
+                    (k is not None and ((isinstance(k, ast.Constant) and isinstance(k.value, str)) or (isinstance(k, ast.Name) and bool(re.match(r'^_?[A-Z][A-Z0-9_]*$', k.id)))))
+                    for k in val.keys
+                )
+            if isinstance(val, ast.Call) and isinstance(val.func, ast.Name) and val.func.id in ("frozenset", "set", "tuple", "list"):
+                return len(val.args) == 1 and _is_const_str_collection(val.args[0])
+            return False
+
+        def _unwrap_const_iter_name(it: ast.AST) -> Optional[str]:
+            if isinstance(it, ast.Name) and re.match(r'^_?[A-Z][A-Z0-9_]*$', it.id):
+                return it.id if it.id not in uppercase_nonconst_names else None
+            if isinstance(it, ast.Call):
+                if isinstance(it.func, ast.Name) and it.func.id in ("reversed", "sorted", "tuple", "list", "iter", "enumerate") and it.args:
+                    return _unwrap_const_iter_name(it.args[0])
+                if isinstance(it.func, ast.Attribute) and it.func.attr in ("keys", "values"):
+                    return _unwrap_const_iter_name(it.func.value)
+            return None
+
         # Pre-scan for constants, uppercase SQL identifiers, and safe placeholder generators
         for pnode in ordered_nodes:
             if isinstance(pnode, ast.Assign):
@@ -869,6 +1020,8 @@ class SurgicalAnalyzer:
                         resolved = self._resolve_string(pnode.value, symbol_table)
                         if resolved is not None:
                             symbol_table[t.id] = resolved
+                            trusted_url_vars.add(t.id)
+                        elif _is_internal_config_url_expr(pnode.value, trusted_url_vars, sanitized_vars, tainted_zero_arg_getters):
                             trusted_url_vars.add(t.id)
                         elif isinstance(pnode.value, ast.Call) and isinstance(pnode.value.func, ast.Attribute) and pnode.value.func.attr == "Request":
                             # urllib.request.Request(endpoint, ...): trust if endpoint arg is trusted or fixed-origin URL
@@ -890,8 +1043,39 @@ class SurgicalAnalyzer:
                         if re.match(r'^_?[A-Z][A-Z0-9_]*$', t.id):
                             if resolved is not None or (isinstance(pnode.value, ast.Constant) and isinstance(pnode.value.value, str)):
                                 uppercase_constants.add(t.id)
+                            elif not _is_const_str_collection(pnode.value):
+                                uppercase_nonconst_names.add(t.id)
                         if self._is_safe_placeholder_expr(pnode.value, safe_placeholder_vars):
                             safe_placeholder_vars.add(t.id)
+            elif isinstance(pnode, ast.AnnAssign) and isinstance(pnode.target, ast.Name) and pnode.value is not None:
+                if re.match(r'^_?[A-Z][A-Z0-9_]*$', pnode.target.id):
+                    if isinstance(pnode.value, ast.Constant) and isinstance(pnode.value.value, str):
+                        uppercase_constants.add(pnode.target.id)
+                    elif not _is_const_str_collection(pnode.value):
+                        uppercase_nonconst_names.add(pnode.target.id)
+
+        # Collect loop variables iterating over UPPER_CASE internal constant collections
+        for pnode in ordered_nodes:
+            if isinstance(pnode, (ast.For, ast.AsyncFor)):
+                if _unwrap_const_iter_name(pnode.iter) is not None:
+                    if isinstance(pnode.target, ast.Name):
+                        safe_sql_ident_vars.add(pnode.target.id)
+                    elif isinstance(pnode.target, (ast.Tuple, ast.List)) and pnode.target.elts:
+                        last_elt = pnode.target.elts[-1]
+                        if isinstance(last_elt, ast.Name):
+                            safe_sql_ident_vars.add(last_elt.id)
+            elif isinstance(pnode, (ast.ListComp, ast.GeneratorExp)):
+                for gen in pnode.generators:
+                    if _unwrap_const_iter_name(gen.iter) is not None and isinstance(gen.target, ast.Name):
+                        safe_sql_ident_vars.add(gen.target.id)
+
+        # Remove any loop var name that gets overwritten by an assignment from non-constant data
+        for pnode in ordered_nodes:
+            if isinstance(pnode, ast.Assign):
+                for t in pnode.targets:
+                    if isinstance(t, ast.Name) and t.id in safe_sql_ident_vars:
+                        if not isinstance(pnode.value, ast.Constant):
+                            safe_sql_ident_vars.discard(t.id)
 
         for node in ordered_nodes:
             # 1. Track String Constants & Obfuscated Secrets
@@ -957,7 +1141,7 @@ class SurgicalAnalyzer:
                         re.search(r'(?i)\b(SELECT|INSERT|UPDATE|DELETE|ALTER|DROP|CREATE)\b', combined_sql)
                         or refs_tainted_sql
                     ):
-                        if self._is_dynamic_sql(node.value, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized_vars):
+                        if self._is_dynamic_sql(node.value, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized_vars, safe_sql_ident_vars):
                             tainted_sql_vars[target_name] = (node.lineno, node.value, target_name)
 
                     if isinstance(node.value, (ast.JoinedStr, ast.BinOp, ast.Call)):
@@ -1088,7 +1272,7 @@ class SurgicalAnalyzer:
                                     language="python"
                                 ))
                         elif node.lineno in changed_line_nums:
-                            if self._is_dynamic_sql(arg0, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized_vars):
+                            if self._is_dynamic_sql(arg0, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized_vars, safe_sql_ident_vars):
                                 # If arg0 is text(...) or select(...), delegate to ORM handlers (Feature 8)
                                 is_text_call = False
                                 if isinstance(arg0, ast.Call):
@@ -1340,7 +1524,7 @@ class SurgicalAnalyzer:
 
                 if is_orm_raw and node.args and node.lineno in changed_line_nums:
                     arg0 = node.args[0]
-                    if self._is_dynamic_sql(arg0, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized_vars):
+                    if self._is_dynamic_sql(arg0, tainted_sql_vars, safe_placeholder_vars, uppercase_constants, sanitized_vars, safe_sql_ident_vars):
                         str_consts = [sub.value for sub in ast.walk(arg0) if isinstance(sub, ast.Constant) and isinstance(sub.value, str)]
                         combined = " ".join(str_consts).strip()
                         is_health_check = bool(re.search(r'(?i)^\s*SELECT\s+1\s*(?:;|\bAS\b|\bFROM\b)?\s*$', combined))
@@ -1525,7 +1709,7 @@ class SurgicalAnalyzer:
                         if kw.arg == "url":
                             url_arg = kw.value
                             break
-                    if url_arg is not None and not isinstance(url_arg, ast.Constant):
+                    if url_arg is not None and not isinstance(url_arg, ast.Constant) and not _is_internal_config_url_expr(url_arg, trusted_url_vars, sanitized_vars, tainted_zero_arg_getters):
                         is_ssrf = False
                         if isinstance(url_arg, ast.Name):
                             uid = url_arg.id
@@ -1784,6 +1968,7 @@ class SurgicalAnalyzer:
                 is_trusted_arg = (
                     url_arg is None
                     or _is_expr_safe_or_sanitized(url_arg)
+                    or _is_internal_config_url_expr(url_arg, trusted_url_vars, sanitized_vars, tainted_zero_arg_getters)
                     or (isinstance(url_arg, ast.Name) and (url_arg.id in trusted_url_vars or url_arg.id in safe_http_req_vars))
                 )
                 if not is_trusted_arg:
@@ -2008,13 +2193,16 @@ class SurgicalAnalyzer:
 
         js_sanitized: Set[str] = set()
         seen_js: Set[Tuple[int, str]] = set()
+        raw_js_code = ""
         full_js_code = ""
+        jsx_code_lines: Set[int] = set()
         is_ts_file = bool(fname and fname.lower().endswith((".ts", ".tsx")))
         if lang == "javascript":
             max_ln = max(lines_by_num.keys()) if lines_by_num else 0
             raw_js_code = "\n".join([lines_by_num.get(i, "") for i in range(1, max_ln + 1)])
             full_js_code = strip_ts_annotations(raw_js_code) if is_ts_file else raw_js_code
             js_sanitized = extract_js_sanitized_vars(full_js_code)
+            jsx_code_lines = _get_jsx_code_block_lines(raw_js_code)
 
         for hunk in file_diff.hunks:
             for changed_line in hunk.lines:
@@ -2109,32 +2297,38 @@ class SurgicalAnalyzer:
                 elif lang == "javascript":
                     js_line_eval = strip_ts_annotations(line_str) if is_ts_file else line_str
                     # 1. JS Secrets
-                    for pat, label, cwe in self.JS_SECRET_PATTERNS:
-                        m = re.search(pat, line_str)
-                        if m:
-                            var_name = m.group(1) if len(m.groups()) >= 2 else line_str.split("=")[0].strip()
-                            sec_val = (m.groups()[-1] if m.groups() else m.group(0)).strip("'\"`")
-                            if is_dummy_or_placeholder_secret(sec_val, var_name):
-                                continue
-                            if not any(sec_val.startswith(p) for p in KNOWN_SECRET_PREFIXES) and calculate_shannon_entropy(sec_val) < 3.2:
-                                continue
-                            fixed = synthesize_secret_replacement(line_str, language="javascript") or re.sub(
-                                r'=\s*[\"\'][^\"\'\s]+[\"\']',
-                                '= process.env.API_SECRET ?? ""',
-                                line_str
-                            )
-                            findings.append(PatchFinding(
-                                severity="SECURITY",
-                                category=label,
-                                line_number=line_num,
-                                problem_code=line_str.strip(),
-                                fixed_code=fixed.strip(),
-                                explanation="Hardcoded secret detected in JavaScript. Exposing tokens in client/server bundles risks unauthorized access. Store in environment variables (process.env).",
-                                github_suggestion_block=f"```suggestion\n{fixed}\n```",
-                                cwe_id=cwe,
-                                language="javascript"
-                            ))
-                            break
+                    is_jsx_placeholder_line = (
+                        line_num in jsx_code_lines
+                        and bool(_DOC_PLACEHOLDER_RE.search(line_str))
+                        and not _has_real_secret_token(line_str)
+                    )
+                    if not is_jsx_placeholder_line:
+                        for pat, label, cwe in self.JS_SECRET_PATTERNS:
+                            m = re.search(pat, line_str)
+                            if m:
+                                var_name = m.group(1) if len(m.groups()) >= 2 else line_str.split("=")[0].strip()
+                                sec_val = (m.groups()[-1] if m.groups() else m.group(0)).strip("'\"`")
+                                if is_dummy_or_placeholder_secret(sec_val, var_name):
+                                    continue
+                                if not any(sec_val.startswith(p) for p in KNOWN_SECRET_PREFIXES) and calculate_shannon_entropy(sec_val) < 3.2:
+                                    continue
+                                fixed = synthesize_secret_replacement(line_str, language="javascript") or re.sub(
+                                    r'=\s*[\"\'][^\"\'\s]+[\"\']',
+                                    '= process.env.API_SECRET ?? ""',
+                                    line_str
+                                )
+                                findings.append(PatchFinding(
+                                    severity="SECURITY",
+                                    category=label,
+                                    line_number=line_num,
+                                    problem_code=line_str.strip(),
+                                    fixed_code=fixed.strip(),
+                                    explanation="Hardcoded secret detected in JavaScript. Exposing tokens in client/server bundles risks unauthorized access. Store in environment variables (process.env).",
+                                    github_suggestion_block=f"```suggestion\n{fixed}\n```",
+                                    cwe_id=cwe,
+                                    language="javascript"
+                                ))
+                                break
 
                     # 2. JS SQL Injection
                     if not expr_uses_only_sanitized_or_safe(js_line_eval, js_sanitized):
@@ -2213,7 +2407,7 @@ class SurgicalAnalyzer:
 
                     # 6. Frontend Build Bundle Secret Exposure (CWE-798)
                     pub_sec_match = re.search(r'(?:NEXT_PUBLIC_|REACT_APP_|VITE_)([A-Z0-9_]*(?:SECRET|KEY|TOKEN|PASSWORD|PRIVATE))\b', line_str)
-                    if pub_sec_match:
+                    if pub_sec_match and not is_jsx_placeholder_line:
                         sec_name = pub_sec_match.group(1)
                         fixed = f"{indent_str}// Move secret token to server-side only runtime environment (remove NEXT_PUBLIC_ / REACT_APP_ / VITE_ prefix)"
                         findings.append(PatchFinding(
@@ -2464,8 +2658,8 @@ class SurgicalAnalyzer:
                             language="python"
                         ))
 
-        if lang == "javascript" and full_js_code:
-            for tf in TSScanner().scan_code(full_js_code, file_path=file_diff.filename_new or "app.js"):
+        if lang == "javascript" and raw_js_code:
+            for tf in TSScanner().scan_code(raw_js_code, file_path=file_diff.filename_new or "app.js"):
                 if tf.line_number in changed_line_nums and tf.cwe_id != "CWE-798" and (tf.line_number, tf.cwe_id) not in seen_js:
                     seen_js.add((tf.line_number, tf.cwe_id))
                     findings.append(PatchFinding(

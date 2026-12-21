@@ -143,6 +143,154 @@ def extract_go_sanitized_vars(code: str) -> Set[str]:
     return sanitized
 
 
+_SAFE_GO_TABLE_FIELD_RE = re.compile(
+    r"^[a-zA-Z_][a-zA-Z0-9_]*\.(?:(?:cfg|config|opts|options)\.)?(?:tables|tableNames|schema)\.[a-zA-Z_][a-zA-Z0-9_]*$"
+)
+_SAFE_GO_TABLE_HELPER_RE = re.compile(
+    r"^(?:[a-zA-Z_][a-zA-Z0-9_]*\.)?(?:quoted[A-Z][a-zA-Z0-9_]*|quote[A-Z][a-zA-Z0-9_]*|managedTables?|tableNames?)\s*\((.*)\)$"
+)
+_GO_TAINTED_ARG_RE = re.compile(
+    r"\b(?:r\.URL\.Query|r\.FormValue|r\.PostFormValue|c\.Query|c\.Param|c\.PostForm|userInput|req\.)"
+)
+
+
+def _split_top_level_args(arg_str: str) -> List[str]:
+    args: List[str] = []
+    cur: List[str] = []
+    depth = 0
+    in_quote = ""
+    i = 0
+    while i < len(arg_str):
+        ch = arg_str[i]
+        if in_quote:
+            cur.append(ch)
+            if ch == "\\" and in_quote != "`" and i + 1 < len(arg_str):
+                i += 1
+                cur.append(arg_str[i])
+            elif ch == in_quote:
+                in_quote = ""
+        elif ch in ('"', "'", "`"):
+            in_quote = ch
+            cur.append(ch)
+        elif ch in ("(", "[", "{"):
+            depth += 1
+            cur.append(ch)
+        elif ch in (")", "]", "}"):
+            if depth > 0:
+                depth -= 1
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            args.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    tail = "".join(cur).strip()
+    if tail:
+        args.append(tail)
+    return args
+
+
+def _extract_balanced_call(text: str, start_idx: int) -> str:
+    """Extract a full balanced call expression starting from text[start_idx:]."""
+    open_idx = text.find("(", start_idx)
+    if open_idx == -1:
+        return text[start_idx:]
+    depth = 0
+    in_quote = ""
+    i = open_idx
+    while i < len(text):
+        ch = text[i]
+        if in_quote:
+            if ch == "\\" and in_quote != "`" and i + 1 < len(text):
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = ""
+        elif ch in ('"', "'", "`"):
+            in_quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[start_idx : i + 1]
+        i += 1
+    return text[start_idx:]
+
+
+def _is_safe_go_sql_ident_expr(expr: str, safe_ident_vars: Set[str]) -> bool:
+    e = expr.strip()
+    if not e:
+        return False
+    if e in safe_ident_vars:
+        return True
+    if _SAFE_GO_TABLE_FIELD_RE.match(e):
+        return True
+    m_helper = _SAFE_GO_TABLE_HELPER_RE.match(e)
+    if m_helper and not _GO_TAINTED_ARG_RE.search(m_helper.group(1)):
+        return True
+    return False
+
+
+def _extract_safe_go_table_vars(code: str) -> Set[str]:
+    safe_vars: Set[str] = set()
+    for _ in range(2):
+        for m in re.finditer(
+            r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*:?=\s*([^\n;]+)",
+            code,
+        ):
+            lhs = m.group(1)
+            rhs = m.group(2).strip()
+            if _is_safe_go_sql_ident_expr(rhs, safe_vars):
+                safe_vars.add(lhs)
+    return safe_vars
+
+
+def _is_safe_go_internal_table_sql(full_call: str, safe_ident_vars: Set[str]) -> bool:
+    """
+    Return True for Go VACUUM / CREATE TABLE / SELECT statements whose only
+    interpolated identifier(s) come from internal helpers like
+    quotedManagedTables(...) or internal struct config fields like s.tables.state.
+    """
+    if not re.search(r"(?i)\b(?:VACUUM|CREATE\s+TABLE|SELECT)\b", full_call):
+        return False
+
+    # Case 1: fmt.Sprintf(formatStr, args...)
+    m_sp = re.search(r"\bfmt\.Sprintf\s*\(", full_call)
+    if m_sp:
+        sp_call = _extract_balanced_call(full_call, m_sp.start())
+        inner = sp_call[sp_call.find("(") + 1 : -1]
+        parts = _split_top_level_args(inner)
+        if len(parts) < 2:
+            return False
+        fmt_str = parts[0]
+        # Never allow quoted string value interpolation like WHERE name = '%s'
+        if re.search(r"'\s*%[a-zA-Z]", fmt_str):
+            return False
+        return all(_is_safe_go_sql_ident_expr(arg, safe_ident_vars) for arg in parts[1:])
+
+    # Case 2: String concatenation with '+' inside db.Query/Exec(...)
+    open_p = full_call.find("(")
+    if open_p == -1 or not full_call.endswith(")"):
+        return False
+    outer_args = _split_top_level_args(full_call[open_p + 1 : -1])
+    if not outer_args:
+        return False
+    # Choose the SQL argument (skip ctx when QueryContext/ExecContext/etc.)
+    sql_arg = outer_args[1] if (len(outer_args) >= 2 and "+" in outer_args[1] and "+" not in outer_args[0]) else outer_args[0]
+    if "+" not in sql_arg:
+        return False
+    segments = [seg.strip() for seg in sql_arg.split("+")]
+    non_lit = [seg for seg in segments if not re.fullmatch(r'(?s)(?:`[^`]*`|"[^"\n]*"|\'[^\'\n]*\')', seg)]
+    if not non_lit:
+        return False
+    # Reject concat wrapped right after an opening single quote
+    if re.search(r"'\s*\+\s*", sql_arg):
+        return False
+    return all(_is_safe_go_sql_ident_expr(seg, safe_ident_vars) for seg in non_lit)
+
+
 def _go_expr_sanitized(expr: str, sanitized: Set[str]) -> bool:
     s = re.sub(r"^\s*[a-zA-Z0-9_,\s]+:?=\s*", "", expr)
     inline_go_san = re.compile(
@@ -323,9 +471,11 @@ class GoScanner:
                          "LDAP Injection via unescaped filter.", "ldap.EscapeFilter(userInput)")
 
         # Multi-line SQLi (CWE-89)
+        safe_table_vars = _extract_safe_go_table_vars(code)
         for pat in self.SQLI_PATTERNS:
             for m in pat.finditer(code):
-                if _go_expr_sanitized(m.group(0), sanitized):
+                full_call = _extract_balanced_call(code, m.start())
+                if _go_expr_sanitized(m.group(0), sanitized) or _is_safe_go_internal_table_sql(full_call, safe_table_vars):
                     continue
                 line_no = code[:m.start()].count("\n") + 1
                 snip = m.group(0).strip()

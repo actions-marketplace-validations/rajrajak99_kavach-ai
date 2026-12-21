@@ -420,7 +420,273 @@ export async function proxyAsset(userPath: string, externalBase: string) {
     assert len(cwe918) == 2
 
 
+# ---------------- 1. TS/JS MULTI-LINE TYPE BLOCKS, CLIENT SSRF, ASSET IMPORTS & ALL_CAPS URLS ----------------
+
+def test_ts_strip_annotations_preserves_line_numbers_and_strips_multiline_blocks():
+    from core.polyglot.ts_scanner import strip_ts_annotations
+
+    code = """interface DbAdapter {
+  exec(sql: string): unknown;
+  fetch(url: string): Promise<Response>;
+}
+
+export type QueryRunner = {
+  exec(sql: string): Promise<void>;
+};
+
+declare module "custom-db" {
+  export function exec(sql: string): unknown;
+}
+
+export abstract class BaseAdapter {
+  abstract exec(sql: string): unknown;
+  abstract fetch(url: string): Promise<Response>;
+}
+
+export function runReal(cmd: string) {
+  exec(cmd);
+}
+"""
+    stripped = strip_ts_annotations(code)
+    assert len(stripped.splitlines()) == len(code.splitlines())
+    findings = _scan_js_ts(code, filename="src/db/adapter.ts")
+    cwe78 = [f for f in findings if f.cwe_id == "CWE-78"]
+    cwe918 = [f for f in findings if f.cwe_id == "CWE-918"]
+    assert cwe918 == []
+    assert len(cwe78) == 1
+    assert cwe78[0].line_number == 20
 
 
+def test_ts_client_side_files_skip_ssrf_but_keep_xss_secrets_and_server_ssrf():
+    from core.polyglot.ts_scanner import TSScanner
+
+    stripe_tok = "sk_live_" + "51Abcdefghijklmnopqrstuvwxyz987654"
+    client_code = f"""'use client';
+import {{ useEffect }} from 'react';
+
+export function Dashboard({{ apiUrl, htmlContent }}: any) {{
+  useEffect(() => {{
+    fetch(apiUrl);
+  }}, [apiUrl]);
+  const key = "{stripe_tok}";
+  return <div dangerouslySetInnerHTML={{{{ __html: htmlContent }}}} data-k={{key}} />;
+}}
+"""
+    for fp in (
+        "app/dashboard/page.tsx",
+        "components/Widget.vue",
+        "src/lib/Card.svelte",
+        "client/src/components/Panel.tsx",
+        "frontend/js/widget.js",
+    ):
+        findings = TSScanner().scan_code(client_code, file_path=fp)
+        cwes = {f.cwe_id for f in findings}
+        assert "CWE-918" not in cwes, f"Unexpected CWE-918 in client file {fp}: {findings}"
+        assert "CWE-79" in cwes, f"Expected CWE-79 preserved in client file {fp}"
+        assert "CWE-798" in cwes, f"Expected CWE-798 preserved in client file {fp}"
+
+    asset_js = """
+const saved = localStorage.getItem("endpoint");
+export async function loadConfig() {
+  return fetch(saved);
+}
+"""
+    assert [f for f in _scan_js_ts(asset_js, filename="assets/app.js") if f.cwe_id == "CWE-918"] == []
+
+    server_action = """"use server";
+export async function proxyFetch(targetUrl: string) {
+  return await fetch(targetUrl);
+}
+"""
+    sa_findings = _scan_js_ts(server_action, filename="client/src/components/actions.ts")
+    assert any(f.cwe_id == "CWE-918" for f in sa_findings)
 
 
+def test_ts_bundler_asset_imports_and_all_caps_urls_not_flagged_as_ssrf():
+    safe_code = """
+import logoUrl from "./foo.png?url";
+import wasmUrl from "./engine.wasm?url";
+
+const SOURCE_PACKAGE_URL = "https://registry.example.com/pkg.json";
+
+export async function loadAssets() {
+  const a = await fetch(logoUrl);
+  const b = await fetch(wasmUrl);
+  const c = await fetch(SOURCE_PACKAGE_URL);
+  return { a, b, c };
+}
+"""
+    safe_findings = _scan_js_ts(safe_code, filename="server/loader.ts")
+    assert [f for f in safe_findings if f.cwe_id == "CWE-918"] == []
+
+    unsafe_code = """
+export async function proxy(req: any) {
+  const TARGET_URL = req.query.url;
+  const a = await fetch(req.query.other);
+  const b = await fetch(TARGET_URL);
+  return { a, b };
+}
+"""
+    unsafe_findings = _scan_js_ts(unsafe_code, filename="server/proxy.ts")
+    cwe918 = [f for f in unsafe_findings if f.cwe_id == "CWE-918"]
+    assert len(cwe918) == 2
+
+
+# ---------------- 2. HARDCODED SECRET FALSE POSITIVES (CWE-798 IN JS/TS & FRONTEND) ----------------
+
+def test_js_low_entropy_property_and_storage_keys_not_flagged_as_secrets():
+    safe_code = """
+const URL_QUERY_ALLOWED_KEY = 'isUrlQueryAllowed';
+const PDF_FORMAT_KEY = 'giapha-pdf-format';
+export { URL_QUERY_ALLOWED_KEY, PDF_FORMAT_KEY };
+"""
+    findings = _scan_js_ts(safe_code, filename="src/constants/keys.ts")
+    assert [f for f in findings if f.cwe_id == "CWE-798"] == []
+
+
+def test_jsx_code_block_doc_placeholders_not_flagged_but_real_secrets_still_caught():
+    safe_jsx = """
+export function SetupDocs() {
+  return (
+    <div>
+      <code>NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key</code>
+      <pre>{`
+NEXT_PUBLIC_API_KEY=your_api_key
+const demo_key = "example_demo_token_value";
+const pass_key = "changeme";
+      `}</pre>
+    </div>
+  );
+}
+"""
+    safe_findings = _scan_js_ts(safe_jsx, filename="src/pages/Docs.tsx")
+    assert [f for f in safe_findings if f.cwe_id == "CWE-798"] == []
+
+    stripe_tok = "sk_live_" + "51Abcdefghijklmnopqrstuvwxyz987654"
+    gh_tok = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+    aws_tok = "AKIA" + "IOSFODNN7ABCD123"
+    unsafe_code = f"""
+export function SetupDocs() {{
+  return (
+    <code>const leaked = "{stripe_tok}";</code>
+  );
+}}
+const REAL_GH_KEY = "{gh_tok}";
+const REAL_AWS_KEY = "{aws_tok}";
+const HIGH_ENTROPY_TOKEN = "9xK2mP7qR4tV8wY1zA6cE3fG5hJ0nL";
+const pub = process.env.NEXT_PUBLIC_STRIPE_SECRET_KEY;
+"""
+    unsafe_findings = _scan_js_ts(unsafe_code, filename="src/config/secrets.tsx")
+    cwe798 = [f for f in unsafe_findings if f.cwe_id == "CWE-798"]
+    assert len(cwe798) >= 4
+
+
+# ---------------- 3. INTERNAL TABLE-NAME CONSTANTS IN SQLI (PYTHON & GO) ----------------
+
+def test_python_internal_uppercase_table_loop_not_flagged_while_user_sqli_caught():
+    safe_code = """
+_AGENT_SCOPED_TABLES = ("messages", "sessions", "tasks")
+
+def cleanup_agent(conn, agent_id):
+    for table in _AGENT_SCOPED_TABLES:
+        conn.execute(f"DELETE FROM {table} WHERE agent_id = ?", (agent_id,))
+"""
+    safe_findings = _scan_python(safe_code, filename="app/cleanup.py")
+    assert [f for f in safe_findings if f.cwe_id == "CWE-89"] == []
+
+    imported_const_safe = """
+def purge_all(conn, org_id):
+    for tbl in _ORG_SCOPED_TABLES:
+        conn.execute(f"DELETE FROM {tbl} WHERE org_id = %s", (org_id,))
+"""
+    assert [f for f in _scan_python(imported_const_safe, filename="app/purge.py") if f.cwe_id == "CWE-89"] == []
+
+    unsafe_code = """
+_AGENT_SCOPED_TABLES = ("messages", "sessions")
+
+def bad_cleanup(conn, agent_id, user_table):
+    for table in _AGENT_SCOPED_TABLES:
+        conn.execute(f"DELETE FROM {table} WHERE agent_id = '{agent_id}'")
+    conn.execute(f"DELETE FROM {user_table} WHERE id = ?", (agent_id,))
+"""
+    unsafe_findings = _scan_python(unsafe_code, filename="app/bad_cleanup.py")
+    cwe89 = [f for f in unsafe_findings if f.cwe_id == "CWE-89"]
+    assert len(cwe89) == 2
+
+
+def test_go_internal_table_helpers_and_struct_fields_not_flagged_while_user_sqli_caught():
+    from core.polyglot.go_scanner import GoScanner
+
+    scanner = GoScanner()
+    safe_go = """package store
+
+import "fmt"
+
+func (s *Store) maintain(ctx any, id string) {
+    db.ExecContext(ctx, fmt.Sprintf("VACUUM %s", quotedManagedTables(s.tables)))
+    db.ExecContext(ctx, fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s (id TEXT PRIMARY KEY)", s.tables.state))
+    db.QueryContext(ctx, fmt.Sprintf("SELECT id FROM %s WHERE id = $1", s.tables.rollups), id)
+    db.Exec("VACUUM " + s.tables.state)
+    tbls := quotedManagedTables(s.tables)
+    db.Exec(fmt.Sprintf("VACUUM %s", tbls))
+}
+"""
+    assert [f for f in scanner.scan_code(safe_go, "store/maintain.go") if f.cwe_id == "CWE-89"] == []
+
+    unsafe_go = """package store
+
+import "fmt"
+
+func (s *Store) bad(ctx any, r any, userInput string) {
+    db.Query(fmt.Sprintf("SELECT * FROM %s WHERE name = '%s'", s.tables.state, userInput))
+    db.Exec("VACUUM " + quotedManagedTables(r.URL.Query().Get("t")))
+    db.Query("SELECT * FROM users WHERE id = " + userInput)
+}
+"""
+    cwe89 = [f for f in scanner.scan_code(unsafe_go, "store/bad.go") if f.cwe_id == "CWE-89"]
+    assert len(cwe89) == 3
+
+
+# ---------------- 4. INTERNAL CONFIG-URL GETTERS IN PYTHON SSRF (CWE-918) ----------------
+
+def test_python_internal_config_url_getter_not_flagged_while_tainted_ssrf_caught():
+    safe_code = """
+import requests
+
+def list_providers():
+    return requests.get(f"{get_elephant_url()}/providers", timeout=10)
+
+def check_health():
+    endpoint = f"{_get_backend_url()}/health"
+    return requests.get(endpoint, timeout=5)
+"""
+    safe_findings = _scan_python(safe_code, filename="app/providers.py")
+    assert [f for f in safe_findings if f.cwe_id == "CWE-918"] == []
+
+    unsafe_code = """
+import requests
+
+def fetch_user_url(user_url, user_id):
+    a = requests.get(user_url, timeout=5)
+    b = requests.get(f"{get_elephant_url()}/items/{user_id}", timeout=5)
+    c = requests.get(f"{get_elephant_url(user_id)}/providers", timeout=5)
+    d = requests.get(f"{get_user_url()}/providers", timeout=5)
+    return a, b, c, d
+"""
+    unsafe_findings = _scan_python(unsafe_code, filename="app/proxy.py")
+    cwe918 = [f for f in unsafe_findings if f.cwe_id == "CWE-918"]
+    assert len(cwe918) == 4
+
+
+def test_python_local_tainted_config_getter_still_flagged_as_ssrf():
+    unsafe_code = """
+import requests
+
+def get_elephant_url():
+    return request.args["url"]
+
+def fetch_providers():
+    return requests.get(f"{get_elephant_url()}/providers", timeout=5)
+"""
+    unsafe_findings = _scan_python(unsafe_code, filename="app/tainted_getter.py")
+    assert any(f.cwe_id == "CWE-918" for f in unsafe_findings)
