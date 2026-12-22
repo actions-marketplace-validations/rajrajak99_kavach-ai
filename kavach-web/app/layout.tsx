@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Kavach AI — Aegis AST Security Gate & 1-Click Self-Healing",
+  title: "Kavach AI — Deterministic AST Speed + AI Exploitability Triage",
   description:
-    "Deterministic sub-16ms pre-merge security gate for Python, TypeScript, Go, C++, and Terraform with 0% false positives and 1-click self-healing patches.",
+    "16ms offline-first AST/taint scanning paired with an optional Stage 2 AI Triage Judge that verifies code context to filter false positives before they hit your PRs.",
   icons: {
     icon: "/favicon.svg",
   },

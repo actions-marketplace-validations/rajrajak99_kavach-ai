@@ -16,7 +16,7 @@ const CHECKOUT_URLS = {
 };
 
 export default function PricingView() {
-  const [isAnnual, setIsAnnual] = useState(true);
+  const [isAnnual, setIsAnnual] = useState(false);
 
   const buildPlanEmail = (planName: string, price: string, period?: string, useGmailWeb = true) => {
     const cycle = isAnnual ? "Annual" : "Monthly";
@@ -39,68 +39,52 @@ export default function PricingView() {
 
   const plans = [
     {
-      name: "Free Community",
+      name: "Open Source / Free",
       price: "$0",
-      sub: "Free forever for public open-source repos",
+      period: "/ month",
+      sub: "Forever free for local CLI workflows and public repositories.",
       features: [
-        "100% Offline AST scanner",
-        "Sub-16ms latency gate",
-        "Public GitHub repositories",
-        "CLI local integration",
-        "Community support",
+        "Local CLI & deterministic AST/taint engine (Python, JS/TS, Go, C/C++, Terraform)",
+        "Unlimited public repositories",
+        "Unified .patch generation & SARIF export",
+        "100% offline / zero-telemetry",
       ],
-      buttonText: "Current Plan",
+      buttonText: "Install Free on GitHub",
       featured: false,
       accent: "cyan",
     },
     {
-      name: "Pro Indie",
-      price: isAnnual ? "$15.80" : "$19",
-      period: "/month",
-      sub: isAnnual ? "$190 billed annually (2 months free) • Solo devs" : "$19 billed monthly • Solo devs & private repos",
+      name: "Team / Startup",
+      price: isAnnual ? "$32.50" : "$39",
+      period: "/ month",
+      sub: isAnnual
+        ? "$390 billed annually (2 months free) • Flat per org, unlimited seats"
+        : "Flat per org, unlimited seats — no per-seat tax",
+      badge: "Most Popular",
+      savingsNote: "Save 80%+ vs. per-seat SAST tools",
       features: [
-        "Unlimited private repos (1 seat)",
-        "Automated PR review bot",
-        "1-Click surgical code healing",
-        "VS Code lightbulb quick-fixes",
-        "Standard CI/CD execution queue",
+        "Unlimited private repositories via GitHub App PR Gate",
+        "Stage 2 AI Exploitability Triage (filters false positives automatically)",
+        "1-Click Verified Auto-Fix PRs (--heal with test verification)",
+        "GitHub Check Runs, PR inline suggestions & Slack/team alerts",
       ],
-      buttonText: "Upgrade Pro Indie",
-      checkoutUrl: CHECKOUT_URLS.pro,
-      featured: false,
-      accent: "sky",
-    },
-    {
-      name: "Founding Team",
-      price: isAnnual ? "$40.80" : "$49",
-      period: "/month",
-      sub: isAnnual ? "$490 billed annually (Founding rate, reg. $99/mo)" : "$49 billed monthly • Founding startup rate (reg. $99/mo)",
-      badge: "🔥 Founding Offer • Save 50%",
-      features: [
-        "Up to 15 engineers (Zero per-seat tax)",
-        "Unlimited private repositories",
-        "Automated PR merge blocker gate",
-        "SOC 2 / ISO-27001 Pre-Audit Generator",
-        "Pytest self-healing test engine",
-        "Priority CI queue & SLA response",
-      ],
-      buttonText: "Claim Founding Team",
+      buttonText: "Upgrade Team / Startup",
       checkoutUrl: CHECKOUT_URLS.team,
       featured: true,
       accent: "violet",
     },
     {
-      name: "Global Enterprise",
-      price: isAnnual ? "$415.80" : "$499",
-      period: "/month",
-      sub: isAnnual ? "$4,990 billed annually (Save $998)" : "$499 billed monthly • Large organizations",
+      name: "Enterprise",
+      price: isAnnual ? "$249+" : "$299",
+      period: isAnnual ? "/ month" : "/ month+",
+      sub: isAnnual
+        ? "$2,990+ billed annually • Dedicated air-gapped & compliance tier"
+        : "Flat per org • Self-hosted, air-gapped & audit-ready",
       features: [
-        "Unlimited engineers & orgs",
-        "100% air-gapped Docker runner",
-        "Custom AST rules & proprietary patterns",
-        "Signed executive compliance audits",
-        "SOC 2, HIPAA, PCI-DSS exports",
-        "24/7 Priority SLA & dedicated lead",
+        "Self-hosted / air-gapped Docker runner",
+        "BYOK or local LLM triage (Ollama / vLLM — code never leaves your VPC)",
+        "SOC 2 & ISO 27001 PDF Audit Evidence reports per release",
+        "Custom org-specific AST rules & priority SLA",
       ],
       buttonText: "Contact Enterprise",
       checkoutUrl: CHECKOUT_URLS.enterprise,
@@ -119,13 +103,13 @@ export default function PricingView() {
         <div className="relative z-10 text-center max-w-2xl mx-auto space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-[11px] font-mono text-sky-300 font-semibold">
             <Crown className="w-3.5 h-3.5 text-amber-400" />
-            <span>ZERO PER-SEAT DEVELOPER TAX</span>
+            <span>FLAT-ORG PRICING • NO PER-SEAT TAX</span>
           </div>
           <h2 className="text-2xl lg:text-3xl font-bold tracking-tight bg-gradient-to-r from-white via-sky-100 to-indigo-200 bg-clip-text text-transparent font-sans">
-            Predictable Enterprise Security Pricing
+            Flat-Org Security Pricing That Scales With Your Code
           </h2>
           <p className="text-xs text-slate-300/90 leading-relaxed">
-            Legacy security vendors charge $50–$95/seat/month. Kavach AI delivers flat-rate, sub-16ms AST security gates that scale with your code, not your headcount.
+            Stop paying $50–$95 per developer seat. One flat org plan covers your entire engineering team with 16ms deterministic AST checks and optional Stage 2 AI exploitability triage.
           </p>
 
           {/* Toggle */}
@@ -146,19 +130,19 @@ export default function PricingView() {
             >
               <span>Annual (2 Months Free)</span>
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
-                Save up to $998
+                Save 17%
               </span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 4 Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 3 Flat-Org Cards Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         {plans.map((p, idx) => (
           <div
             key={idx}
-            className={`rounded-2xl p-5 flex flex-col justify-between relative transition-all ${
+            className={`rounded-2xl p-6 flex flex-col justify-between relative transition-all ${
               p.featured
                 ? "cyber-violet-card border-sky-400/50 shadow-[0_0_32px_rgba(99,102,241,0.28)]"
                 : p.accent === "gold"
@@ -167,30 +151,35 @@ export default function PricingView() {
             }`}
           >
             {p.badge && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full kavach-btn-primary text-[10px] font-mono font-bold whitespace-nowrap">
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3.5 py-0.5 rounded-full kavach-btn-primary text-[10px] font-mono font-bold uppercase tracking-wider whitespace-nowrap">
                 {p.badge}
               </div>
             )}
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-bold text-white">{p.name}</span>
+                <span className="text-sm font-bold text-white">{p.name}</span>
                 {p.accent === "gold" && <ShieldCheck className="w-4 h-4 text-amber-400" />}
                 {p.featured && <Sparkles className="w-4 h-4 text-sky-400" />}
               </div>
-              <div className="flex items-baseline gap-1 my-3">
-                <span className="text-3xl font-bold font-mono tabular-nums bg-gradient-to-r from-white to-sky-200 bg-clip-text text-transparent">
+              <div className="flex items-baseline gap-1.5 my-3">
+                <span className="text-3xl lg:text-4xl font-bold font-mono tabular-nums bg-gradient-to-r from-white to-sky-200 bg-clip-text text-transparent">
                   {p.price}
                 </span>
                 {p.period && <span className="text-xs text-slate-400 font-mono">{p.period}</span>}
               </div>
-              <p className="text-[11px] text-slate-400 min-h-[32px] leading-relaxed mb-4">{p.sub}</p>
+              <p className="text-[11.5px] text-slate-300/90 min-h-[34px] leading-relaxed">{p.sub}</p>
+              {p.savingsNote && (
+                <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/12 border border-sky-400/30 text-[10.5px] font-mono font-semibold text-sky-300">
+                  {p.savingsNote}
+                </div>
+              )}
 
-              <div className="space-y-2.5 border-t border-white/[0.08] pt-4 mb-6">
+              <div className="space-y-3 border-t border-white/[0.08] pt-4 mt-4 mb-6">
                 {p.features.map((f, fi) => (
-                  <div key={fi} className="flex items-start gap-2 text-xs text-slate-200">
-                    <Check className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${p.accent === "gold" ? "text-amber-400" : "text-sky-400"}`} />
-                    <span className="leading-tight text-[11.5px]">{f}</span>
+                  <div key={fi} className="flex items-start gap-2.5 text-xs text-slate-200">
+                    <Check className={`w-4 h-4 shrink-0 mt-0.5 ${p.accent === "gold" ? "text-amber-400" : "text-sky-400"}`} />
+                    <span className="leading-snug text-xs">{f}</span>
                   </div>
                 ))}
               </div>
@@ -203,7 +192,7 @@ export default function PricingView() {
                 rel="noopener noreferrer"
                 className="w-full py-2.5 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border border-sky-400/25 flex items-center justify-center gap-1.5"
               >
-                <span>Install Free on GitHub</span>
+                <span>{p.buttonText}</span>
                 <ExternalLink className="w-3 h-3 text-sky-400" />
               </a>
             ) : p.checkoutUrl ? (
@@ -266,10 +255,10 @@ export default function PricingView() {
       <div className="rounded-2xl cyber-panel overflow-hidden">
         <div className="p-4 bg-gradient-to-r from-sky-500/10 via-indigo-500/10 to-violet-500/10 border-b border-sky-400/20 flex items-center justify-between flex-wrap gap-2">
           <span className="text-xs font-bold uppercase tracking-wider text-white">
-            Transparent ROI: Kavach AI vs Legacy Security Scanners
+            Transparent ROI: Flat-Org Pricing vs Per-Seat SAST Scanners
           </span>
           <span className="text-[11px] font-mono font-semibold text-sky-300 bg-sky-500/15 px-3 py-1 rounded-full border border-sky-400/30 shadow-[0_0_12px_rgba(56,189,248,0.2)]">
-            Save $4,310+ Every Single Year
+            Save 80%+ Every Year
           </span>
         </div>
         <div className="overflow-x-auto">
@@ -278,7 +267,7 @@ export default function PricingView() {
               <tr className="border-b border-white/[0.08] text-slate-400 uppercase tracking-wider text-[10.5px] font-mono bg-[#060B1D]">
                 <th className="py-3 px-4 font-medium">Feature / Metric</th>
                 <th className="py-3 px-4 bg-gradient-to-b from-sky-500/15 to-indigo-500/10 text-sky-300 border-x border-sky-400/25 font-bold">
-                  Kavach AI (Founding Team)
+                  Kavach AI (Team / Startup)
                 </th>
                 <th className="py-3 px-4 font-medium">Semgrep Team</th>
                 <th className="py-3 px-4 font-medium">Snyk Developer</th>
@@ -286,40 +275,34 @@ export default function PricingView() {
             </thead>
             <tbody className="divide-y divide-white/[0.06] text-slate-300">
               <tr className="hover:bg-white/[0.03] transition-colors">
-                <td className="py-3 px-4 font-medium text-white">Monthly Cost</td>
-                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$49 / month</td>
-                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$400 / month</td>
-                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$500 / month</td>
-              </tr>
-              <tr className="hover:bg-white/[0.03] transition-colors">
-                <td className="py-3 px-4 font-medium text-white">Annual Subscription</td>
-                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$490 / year</td>
-                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$4,800 / year</td>
-                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$6,000 / year</td>
+                <td className="py-3 px-4 font-medium text-white">Monthly Cost (10 devs)</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$39 / month (flat org)</td>
+                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$400+ / month</td>
+                <td className="py-3 px-4 font-mono tabular-nums text-slate-400">$500+ / month</td>
               </tr>
               <tr className="hover:bg-white/[0.03] transition-colors">
                 <td className="py-3 px-4 font-medium text-white">Per-Seat Developer Tax</td>
-                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$0 (Zero Per-Seat Fee)</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">$0 (Unlimited Seats)</td>
                 <td className="py-3 px-4 text-slate-400 font-mono">$40 to $65 / seat / mo</td>
                 <td className="py-3 px-4 text-slate-400 font-mono">$50 to $95 / seat / mo</td>
               </tr>
               <tr className="hover:bg-white/[0.03] transition-colors">
-                <td className="py-3 px-4 font-medium text-white">CI/CD Scan Latency</td>
-                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono tabular-nums">&lt; 16ms (Instant AST)</td>
-                <td className="py-3 px-4 text-slate-400 font-mono">2 to 8 seconds</td>
-                <td className="py-3 px-4 text-slate-400 font-mono">15 to 45 seconds</td>
+                <td className="py-3 px-4 font-medium text-white">Detection Architecture</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono">16ms AST + AI Triage</td>
+                <td className="py-3 px-4 text-slate-400 font-mono">2–8s rule scan</td>
+                <td className="py-3 px-4 text-slate-400 font-mono">15–45s cloud scan</td>
               </tr>
               <tr className="hover:bg-white/[0.03] transition-colors">
-                <td className="py-3 px-4 font-medium text-white">1-Click Auto-Remediation</td>
-                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono">Included (Direct Diffs)</td>
+                <td className="py-3 px-4 font-medium text-white">Verified Auto-Fix PRs</td>
+                <td className="py-3 px-4 bg-sky-500/[0.06] text-sky-300 border-x border-sky-400/20 font-semibold font-mono">Included (--heal)</td>
                 <td className="py-3 px-4 text-slate-400">Manual developer edits</td>
                 <td className="py-3 px-4 text-slate-400">Frequent breakages</td>
               </tr>
               <tr className="bg-gradient-to-r from-sky-500/15 via-indigo-500/15 to-violet-500/10 font-bold">
-                <td className="py-3.5 px-4 text-white">Annual Team Cost</td>
-                <td className="py-3.5 px-4 text-sky-300 border-x border-sky-400/30 font-mono text-sm tabular-nums">$490 / year</td>
-                <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$4,800 / year</td>
-                <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$6,000 / year</td>
+                <td className="py-3.5 px-4 text-white">Annual Org Cost (10 devs)</td>
+                <td className="py-3.5 px-4 text-sky-300 border-x border-sky-400/30 font-mono text-sm tabular-nums">$390 / year</td>
+                <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$4,800+ / year</td>
+                <td className="py-3.5 px-4 text-red-400 font-mono text-sm tabular-nums">$6,000+ / year</td>
               </tr>
             </tbody>
           </table>
