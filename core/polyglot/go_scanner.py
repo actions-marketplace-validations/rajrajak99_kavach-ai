@@ -11,6 +11,11 @@ from typing import List, Set
 from dataclasses import dataclass
 
 from core.remediation import synthesize_secret_replacement, synthesize_go_sqli_fix
+from core.fp_filters import (
+    is_hardcoded_loopback_go,
+    is_docker_unix_socket_url,
+    is_config_only_go_url,
+)
 
 
 @dataclass
@@ -449,8 +454,24 @@ class GoScanner:
                 m = pat.search(line)
                 if m:
                     arg = m.group(1).strip()
+                    # Re-extract full balanced URL arg so calls like os.Getenv("API_URL") aren't truncated
+                    full_ssrf_call = _extract_balanced_call(line, m.start())
+                    open_p = full_ssrf_call.find("(")
+                    if open_p != -1 and full_ssrf_call.endswith(")"):
+                        call_args = _split_top_level_args(full_ssrf_call[open_p + 1 : -1])
+                        if "NewRequestWithContext(" in full_ssrf_call:
+                            url_idx = 2
+                        elif "NewRequest(" in full_ssrf_call:
+                            url_idx = 1
+                        else:
+                            url_idx = 0
+                        if url_idx < len(call_args) and call_args[url_idx]:
+                            arg = call_args[url_idx].strip()
+                    if is_hardcoded_loopback_go(arg) or is_docker_unix_socket_url(arg):
+                        break
                     if not (arg.startswith('"') and arg.endswith('"')) and not _go_expr_sanitized(arg, sanitized):
-                        _add(idx, "HIGH", "SSRF", "CWE-918",
+                        sev = "LOW" if is_config_only_go_url(arg) else "HIGH"
+                        _add(idx, sev, "SSRF", "CWE-918",
                              "SSRF via unvalidated outbound HTTP request URL.", "Validate URL host against allowlist.")
                         break
 

@@ -34,6 +34,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from core.diff_parser import DiffParser
+from core.fp_filters import is_non_prod_path
 from core.surgical_analyzer import SurgicalAnalyzer
 
 SUPPORTED_EXTS = {".py", ".js", ".jsx", ".ts", ".tsx", ".go"}
@@ -504,6 +505,8 @@ def passes_strict_exploitability_gate(
     file_code: str = "",
 ) -> bool:
     """Strict reachability & exploitability gate to keep outreach noise near zero."""
+    if is_non_prod_path(rel_path):
+        return False
     if _is_known_noise_finding(cwe, "", snippet):
         return False
     if cwe == "CWE-918":
@@ -714,8 +717,22 @@ def rank_and_select_top_k(hits: List[Dict[str, Any]], top_k: int = 6) -> List[Di
     """Sorts candidate repos by signal score descending and keeps at most top_k."""
     if top_k <= 0:
         return []
+    filtered_hits: List[Dict[str, Any]] = []
+    for item in hits:
+        prod_findings = [
+            f for f in (item.get("findings") or [])
+            if not is_non_prod_path(str(f.get("file") or ""))
+        ]
+        if not prod_findings:
+            continue
+        if len(prod_findings) == len(item.get("findings") or []):
+            filtered_hits.append(item)
+        else:
+            copied = dict(item)
+            copied["findings"] = prod_findings
+            filtered_hits.append(copied)
     ranked = sorted(
-        hits,
+        filtered_hits,
         key=lambda item: (
             score_candidate_repo(item),
             int((item.get("repo") or {}).get("stargazers_count") or 0),
