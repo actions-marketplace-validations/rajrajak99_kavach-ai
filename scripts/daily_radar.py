@@ -33,7 +33,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from core.ai_reasoner import extract_triage_context, triage_finding
 from core.diff_parser import DiffParser
+from core.fp_filters import is_non_prod_path
 from core.surgical_analyzer import SurgicalAnalyzer
 
 SUPPORTED_EXTS = {".py", ".js", ".jsx", ".ts", ".tsx", ".go"}
@@ -504,6 +506,8 @@ def passes_strict_exploitability_gate(
     file_code: str = "",
 ) -> bool:
     """Strict reachability & exploitability gate to keep outreach noise near zero."""
+    if is_non_prod_path(rel_path):
+        return False
     if _is_known_noise_finding(cwe, "", snippet):
         return False
     if cwe == "CWE-918":
@@ -631,6 +635,7 @@ def scan_repo_tarball(
                             "category": f.category,
                             "snippet": snippet,
                             "context": _extract_context_snippet(code, f.line_number, radius=2),
+                            "triage_context": extract_triage_context(code, f.line_number, radius=35),
                             "fix": (getattr(f, "fixed_code", "") or "")[:180],
                             "url": f"https://github.com/{full_name}/blob/{default_branch}/{rel_path}#L{f.line_number}",
                         })
@@ -714,8 +719,22 @@ def rank_and_select_top_k(hits: List[Dict[str, Any]], top_k: int = 6) -> List[Di
     """Sorts candidate repos by signal score descending and keeps at most top_k."""
     if top_k <= 0:
         return []
+    filtered_hits: List[Dict[str, Any]] = []
+    for item in hits:
+        prod_findings = [
+            f for f in (item.get("findings") or [])
+            if not is_non_prod_path(str(f.get("file") or ""))
+        ]
+        if not prod_findings:
+            continue
+        if len(prod_findings) == len(item.get("findings") or []):
+            filtered_hits.append(item)
+        else:
+            copied = dict(item)
+            copied["findings"] = prod_findings
+            filtered_hits.append(copied)
     ranked = sorted(
-        hits,
+        filtered_hits,
         key=lambda item: (
             score_candidate_repo(item),
             int((item.get("repo") or {}).get("stargazers_count") or 0),
@@ -952,6 +971,44 @@ def _build_pr_and_email_drafts(item: Dict[str, Any]) -> Tuple[str, str, Dict[str
     return pr_title, pr_summary, email_draft
 
 
+def apply_ai_triage_to_hits(
+    hits: List[Dict[str, Any]],
+    min_drop_confidence: float = 0.75,
+    triage_fn: Optional[Callable[..., Any]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Runs Stage 2 AI triage judge ONLY on shortlisted Daily Radar candidates.
+    Drops findings classified as FALSE_POSITIVE or HARDENING_ONLY with
+    confidence >= min_drop_confidence, and attaches verdict metadata to survivors.
+    """
+    judge = triage_fn or triage_finding
+    verified_hits: List[Dict[str, Any]] = []
+    for item in hits:
+        kept_findings: List[Dict[str, Any]] = []
+        for f in item.get("findings") or []:
+            src_ctx = str(f.get("triage_context") or f.get("context") or f.get("snippet") or "")
+            tr = judge(f, src_ctx, str(f.get("file") or ""))
+            verdict = str(getattr(tr, "verdict", "UNVERIFIED") or "UNVERIFIED").upper()
+            confidence = float(getattr(tr, "confidence", 0.0) or 0.0)
+            if verdict in ("FALSE_POSITIVE", "HARDENING_ONLY") and confidence >= min_drop_confidence:
+                continue
+            enriched = dict(f)
+            enriched["ai_triage"] = {
+                "verdict": verdict,
+                "confidence": round(confidence, 2),
+                "input_source": str(getattr(tr, "input_source", "unknown") or "unknown"),
+                "reason": str(getattr(tr, "reason", "") or "").strip(),
+                "verified_fix": getattr(tr, "verified_fix", None),
+                "provider": str(getattr(tr, "provider_used", "offline") or "offline"),
+            }
+            kept_findings.append(enriched)
+        if kept_findings:
+            copied = dict(item)
+            copied["findings"] = kept_findings
+            verified_hits.append(copied)
+    return verified_hits
+
+
 def build_report(
     hits: List[Dict[str, Any]],
     scanned_count: int,
@@ -1012,6 +1069,15 @@ def build_report(
             for ctx_line in str(context_block).splitlines():
                 lines.append(f"  {ctx_line}")
             lines.append("  ```")
+            triage_info = c.get("ai_triage")
+            if isinstance(triage_info, dict) and triage_info.get("verdict"):
+                t_verdict = triage_info.get("verdict", "UNVERIFIED")
+                t_conf = float(triage_info.get("confidence") or 0.0)
+                t_reason = str(triage_info.get("reason") or "").strip()
+                if t_reason:
+                    lines.append(f"  - **AI Triage:** `{t_verdict}` (confidence `{t_conf:.2f}`) — {t_reason}")
+                else:
+                    lines.append(f"  - **AI Triage:** `{t_verdict}` (confidence `{t_conf:.2f}`)")
         lines.append("")
         lines.append("**Ready-to-Send PR Summary:**")
         lines.append(f"- **Title:** `{pr_title}`")
@@ -1099,12 +1165,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--cache-days", type=int, default=7, help="Skip repos scanned within N days")
     ap.add_argument("--json-out", default="", help="Optional JSON output path for matrix merge")
     ap.add_argument("--merge", nargs="+", default=None, help="Merge per-language JSON files into one report")
+    ap.add_argument("--ai-triage", dest="ai_triage", action="store_true", help="Enable Stage 2 AI triage judge on shortlisted candidates")
     ap.add_argument("--out", default="")
     args = ap.parse_args(argv)
+
+    ai_triage_enabled = bool(
+        args.ai_triage
+        or (os.getenv("GEMINI_API_KEY") or "").strip()
+        or (os.getenv("OPENAI_API_KEY") or "").strip()
+    )
 
     if args.merge:
         merge_paths = [Path(p) for p in args.merge]
         top_hits, scanned_total, noise_metrics = merge_radar_payloads(merge_paths, top_k=args.top_k)
+        if ai_triage_enabled:
+            top_hits = apply_ai_triage_to_hits(top_hits)
         report = build_report(top_hits, scanned_total, top_k=args.top_k, noise_metrics=noise_metrics)
         if args.out:
             Path(args.out).write_text(report, encoding="utf-8")
@@ -1156,6 +1231,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         save_seen_cache(cache_path, seen_cache)
 
     top_hits = rank_and_select_top_k(hits, top_k=args.top_k)
+    if ai_triage_enabled and not (args.json_out and not args.out):
+        top_hits = apply_ai_triage_to_hits(top_hits)
     noise_metrics = compute_noise_metrics(repo_stats)
 
     if args.json_out:

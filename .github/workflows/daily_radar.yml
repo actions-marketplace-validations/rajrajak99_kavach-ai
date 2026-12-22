@@ -109,6 +109,8 @@ jobs:
           merge-multiple: true
 
       - name: Merge top 10 findings across all 3 languages
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           shopt -s nullglob
           FILES=(radar_*.json)

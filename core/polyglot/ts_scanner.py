@@ -12,6 +12,12 @@ from typing import List, Set
 from dataclasses import dataclass
 
 from core.remediation import synthesize_secret_replacement, synthesize_ts_sqli_fix
+from core.fp_filters import (
+    is_client_side_ts_context,
+    has_local_fetch_shadow,
+    is_hardcoded_loopback_ts,
+    is_config_only_ts_url,
+)
 
 
 @dataclass
@@ -431,6 +437,8 @@ class TSScanner:
             return False
         if cls._has_top_directive(code, "use client"):
             return True
+        if is_client_side_ts_context(file_path, code):
+            return True
         fp = (file_path or "").replace("\\", "/").lower()
         if fp.endswith((".vue", ".svelte")):
             return True
@@ -463,6 +471,7 @@ class TSScanner:
         clean_code = strip_ts_annotations(code) if file_path.lower().endswith((".ts", ".tsx", ".mts", ".cts")) else code
         sanitized = extract_js_sanitized_vars(clean_code)
         is_client_side = self._is_client_side_file(code, file_path)
+        fetch_shadowed = has_local_fetch_shadow(code)
         static_asset_imports = self._extract_static_asset_imports(code)
         tainted_upper_vars = self._extract_tainted_uppercase_vars(clean_code)
         lines = clean_code.splitlines()
@@ -607,10 +616,12 @@ class TSScanner:
                     line,
                 )
             )
-            if not is_client_side and not is_fetch_method_decl and not is_ambient_sig and not is_static_relative_asset_fetch:
+            if not is_client_side and not is_fetch_method_decl and not is_ambient_sig and not is_static_relative_asset_fetch and not is_hardcoded_loopback_ts(line):
                 for pat in self.SSRF_PATTERNS:
                     m = pat.search(line)
                     if m:
+                        if fetch_shadowed and re.search(r"(?:^|[^.\w$])fetch\s*\(", m.group(0)):
+                            break
                         arg = m.group(1).strip()
                         is_const = arg.startswith(('"', "'")) and arg.endswith(('"', "'"))
                         is_static_asset_arg = arg in static_asset_imports
@@ -629,8 +640,9 @@ class TSScanner:
                             and not is_upper_const_tpl
                             and not expr_uses_only_sanitized_or_safe(arg, sanitized)
                         ):
+                            sev = "LOW" if is_config_only_ts_url(arg) else "HIGH"
                             findings.append(TSFinding(
-                                severity="HIGH",
+                                severity=sev,
                                 category="SSRF",
                                 file_path=file_path,
                                 line_number=idx,

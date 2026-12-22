@@ -23,6 +23,11 @@ from .polyglot.ts_scanner import (
     extract_js_sanitized_vars,
     expr_uses_only_sanitized_or_safe,
 )
+from .fp_filters import (
+    is_self_pickling_call,
+    is_constant_dict_allowlist,
+    is_sql_sanitizer_call,
+)
 
 def calculate_shannon_entropy(data: str) -> float:
     """Calculates the Shannon entropy of a string."""
@@ -496,6 +501,8 @@ class SurgicalAnalyzer:
             return False
 
         def _is_safe_call_expr(cnode: ast.AST) -> bool:
+            if is_sql_sanitizer_call(cnode):
+                return True
             if isinstance(cnode, ast.Call) and isinstance(cnode.func, ast.Name):
                 if cnode.func.id in ("str", "int", "float", "repr"):
                     if cnode.args and isinstance(cnode.args[0], ast.Name) and _is_safe_var(cnode.args[0].id):
@@ -669,6 +676,9 @@ class SurgicalAnalyzer:
             if isinstance(node, ast.Assign):
                 target_ids = [t.id for t in node.targets if isinstance(t, ast.Name)]
                 if isinstance(node.value, ast.Call):
+                    if is_sql_sanitizer_call(node.value):
+                        for tid in target_ids:
+                            sanitized.add(tid)
                     fn_name = ""
                     if isinstance(node.value.func, ast.Name):
                         fn_name = node.value.func.id
@@ -689,6 +699,9 @@ class SurgicalAnalyzer:
                             if isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute) and arg.func.attr == "basename":
                                 for tid in target_ids:
                                     sanitized.add(tid)
+                if is_constant_dict_allowlist(node.value):
+                    for tid in target_ids:
+                        sanitized.add(tid)
                 elif isinstance(node.value, ast.JoinedStr) and node.value.values:
                     first_val = node.value.values[0]
                     if isinstance(first_val, ast.Constant) and isinstance(first_val.value, str) and re.match(r"^https?://[^/]+/", first_val.value):
@@ -1057,7 +1070,7 @@ class SurgicalAnalyzer:
         # Collect loop variables iterating over UPPER_CASE internal constant collections
         for pnode in ordered_nodes:
             if isinstance(pnode, (ast.For, ast.AsyncFor)):
-                if _unwrap_const_iter_name(pnode.iter) is not None:
+                if _unwrap_const_iter_name(pnode.iter) is not None or _is_const_str_collection(pnode.iter):
                     if isinstance(pnode.target, ast.Name):
                         safe_sql_ident_vars.add(pnode.target.id)
                     elif isinstance(pnode.target, (ast.Tuple, ast.List)) and pnode.target.elts:
@@ -1066,7 +1079,7 @@ class SurgicalAnalyzer:
                             safe_sql_ident_vars.add(last_elt.id)
             elif isinstance(pnode, (ast.ListComp, ast.GeneratorExp)):
                 for gen in pnode.generators:
-                    if _unwrap_const_iter_name(gen.iter) is not None and isinstance(gen.target, ast.Name):
+                    if (_unwrap_const_iter_name(gen.iter) is not None or _is_const_str_collection(gen.iter)) and isinstance(gen.target, ast.Name):
                         safe_sql_ident_vars.add(gen.target.id)
 
         # Remove any loop var name that gets overwritten by an assignment from non-constant data
@@ -1393,7 +1406,7 @@ class SurgicalAnalyzer:
                         is_pickle = True
                         deserial_label = f"Insecure Deserialization via {mod_id}.read_pickle()"
 
-                if is_pickle and node.lineno in changed_line_nums:
+                if is_pickle and node.lineno in changed_line_nums and not is_self_pickling_call(node):
                     has_hmac = bool(re.search(r'\b(?:hmac\.compare_digest|compare_digest|verify_signature|verify_hmac)\b', full_code))
                     if not has_hmac:
                         line_str = lines_by_num.get(node.lineno, "pickle.loads(...)")

@@ -99,7 +99,7 @@ if sys.platform == "win32":
 from core.diff_parser import DiffParser
 from core.surgical_analyzer import SurgicalAnalyzer, PatchFinding
 from core.custom_rules import load_custom_policy
-from core.ai_reasoner import AIReasoner
+from core.ai_reasoner import AIReasoner, triage_finding
 from core.self_healing import SelfHealingTestRunner
 from core.license_manager import LicenseManager, PlanTier, verify_signed_license
 from core.project_scanner import ProjectASTScanner
@@ -182,6 +182,7 @@ def scan_path(
     license_key: Optional[str] = None,
     config_path: Optional[str] = None,
     apply_fixes: bool = False,
+    ai_triage: bool = False,
 ) -> int:
     quiet_mode = as_json or as_sarif
     is_auth, active_tier, auth_msg = LicenseManager.validate_execution_policy(license_key=license_key)
@@ -253,6 +254,8 @@ def scan_path(
             print(f"Custom Policy: {policy.source_path} ({len(policy.rules)} rule(s))")
         if explain:
             print("AI Threat Intelligence Mode: ACTIVE")
+        if ai_triage:
+            print("Stage 2 AI Triage Judge: ACTIVE")
         if apply_fixes and not heal:
             print("In-Place Auto-Fix Mode: ACTIVE (Syntax-verified patches)")
         if heal:
@@ -266,6 +269,7 @@ def scan_path(
     healing_runner = patch_runner if heal else None
 
     total_findings = []
+    triage_by_finding: Dict[int, Any] = {}
     unified_patches = []
     file_findings_map = {}
     healing_results = []
@@ -282,6 +286,18 @@ def scan_path(
             diff = parser.parse_raw_snippet(f_str, content)
             res = analyzer.generate_pull_request_review([diff])
             current_findings = res.get('findings', [])
+
+            if ai_triage and current_findings:
+                kept_findings = []
+                for finding in current_findings:
+                    tr = triage_finding(finding, content, f_str)
+                    if tr.verdict == "FALSE_POSITIVE" and tr.confidence >= 0.75:
+                        if not quiet_mode:
+                            print(f"    [~] [AI Triage] Dropped FALSE_POSITIVE ({tr.confidence:.2f}) at {file_p}:{finding.line_number} — {safe_str(tr.reason)}")
+                        continue
+                    triage_by_finding[id(finding)] = tr
+                    kept_findings.append(finding)
+                current_findings = kept_findings
 
             if current_findings:
                 file_findings_map[file_p] = current_findings
@@ -323,6 +339,9 @@ def scan_path(
                         print(f"      Current: {prob_safe}")
                         print(f"      Fix:     {fix_safe}")
                         
+                        if ai_triage and id(finding) in triage_by_finding:
+                            tr = triage_by_finding[id(finding)]
+                            print(f"      [AI Triage] {tr.verdict} ({tr.confidence:.2f}, {tr.input_source}) - {safe_str(tr.reason)}")
                         if explain and reasoner:
                             intel = reasoner.analyze_threat(
                                 category=finding.category,
@@ -442,7 +461,21 @@ def scan_path(
                     "language": finding.language,
                     "problem_code": finding.problem_code,
                     "fixed_code": finding.fixed_code,
-                    "explanation": finding.explanation
+                    "explanation": finding.explanation,
+                    **(
+                        {
+                            "ai_triage": {
+                                "verdict": triage_by_finding[id(finding)].verdict,
+                                "confidence": triage_by_finding[id(finding)].confidence,
+                                "input_source": triage_by_finding[id(finding)].input_source,
+                                "reason": triage_by_finding[id(finding)].reason,
+                                "verified_fix": triage_by_finding[id(finding)].verified_fix,
+                                "provider": triage_by_finding[id(finding)].provider_used,
+                            }
+                        }
+                        if id(finding) in triage_by_finding
+                        else {}
+                    ),
                 }
                 for file_p, finding in total_findings
             ],
@@ -641,6 +674,7 @@ def main():
     p.add_argument("--workflow", dest="with_workflow", action="store_true", help="With 'init': also create .github/workflows/kavach.yml")
     p.add_argument("--force", dest="force_init", action="store_true", help="With 'init': overwrite existing generated config files")
     p.add_argument("--explain", "--ai", dest="explain", action="store_true", help="Generate deep threat intelligence and exploit attack vectors")
+    p.add_argument("--ai-triage", dest="ai_triage", action="store_true", help="Run Stage 2 AI triage judge to verify findings and drop high-confidence false positives")
     p.add_argument("--heal", "--self-heal", dest="heal", action="store_true", help="Enable autonomous patch application with test verification & atomic rollback")
     p.add_argument("--test-cmd", dest="test_cmd", default="pytest", help="Test runner command for self-healing verification (default: 'pytest')")
     p.add_argument("--license-key", dest="license_key", default=os.getenv("KAVACH_LICENSE_KEY"), help="Kavach AI License Key (Pro / Team)")
@@ -708,6 +742,7 @@ def main():
         license_key=effective_license_key,
         config_path=args.config_path,
         apply_fixes=args.apply_fixes,
+        ai_triage=args.ai_triage,
     )
     sys.exit(exit_code)
 

@@ -33,6 +33,8 @@ import {
   Share2,
   Download,
   Check,
+  ArrowRight,
+  BrainCircuit,
 } from "lucide-react";
 
 // Dynamically import Monaco Editor to avoid SSR window issues
@@ -549,18 +551,23 @@ ${f.fixed_code}
                           No Signup • No Login Required
                         </span>
                       </div>
-                      <p className="text-sm lg:text-base text-white font-semibold tracking-tight">
-                        Paste any public GitHub Repo URL &rarr; Instant Free Security Report
-                      </p>
+                      <div className="space-y-1.5">
+                        <p className="text-base lg:text-lg font-extrabold tracking-tight bg-gradient-to-r from-white via-sky-100 to-indigo-200 bg-clip-text text-transparent">
+                          Deterministic AST Speed + AI Exploitability Triage
+                        </p>
+                        <p className="text-xs lg:text-[13px] text-slate-300/90 max-w-2xl leading-relaxed">
+                          16ms offline-first AST/taint scanning paired with an optional Stage 2 AI Triage Judge that verifies surrounding code context to eliminate false positives before they hit your PRs.
+                        </p>
+                      </div>
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#07112B]/90 border border-sky-400/25 text-[11px] text-sky-200">
                           <ShieldCheck className="w-3.5 h-3.5 text-sky-400" /> Zero Retention
                         </span>
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#07112B]/90 border border-amber-400/25 text-[11px] text-amber-200">
-                          <Zap className="w-3.5 h-3.5 text-amber-400" /> Deterministic AST + Taint
+                          <Zap className="w-3.5 h-3.5 text-amber-400" /> 16ms Deterministic AST + Taint
                         </span>
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#07112B]/90 border border-violet-400/30 text-[11px] text-violet-200">
-                          <Sparkles className="w-3.5 h-3.5 text-violet-300" /> 1-Click Fixes
+                          <Sparkles className="w-3.5 h-3.5 text-violet-300" /> Verified 1-Click Fixes
                         </span>
                         <a
                           href="https://github.com/rajrajak99/kavach-ai"
@@ -582,6 +589,49 @@ ${f.fixed_code}
                     </div>
                     <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-500/20 to-violet-600/25 border border-sky-400/40 flex items-center justify-center shadow-[0_0_32px_rgba(56,189,248,0.28)]">
                       <Lock className="w-6 h-6 text-sky-300 drop-shadow-[0_0_10px_rgba(56,189,248,0.8)]" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2-Step Hybrid Engine Architecture Flow Callout */}
+                <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-stretch gap-2.5 rounded-2xl bg-[#050A1C]/75 border border-indigo-400/25 p-3">
+                  <div className="flex items-center gap-3 rounded-xl bg-[#09122D]/85 border border-sky-400/25 px-3.5 py-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shrink-0">
+                      <Zap className="w-4 h-4 text-sky-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-mono uppercase tracking-wider text-sky-300 font-semibold">
+                        Stage 1 · Offline-First
+                      </div>
+                      <div className="text-xs font-bold text-white leading-snug">
+                        16ms Deterministic AST &amp; Taint Engine
+                      </div>
+                      <div className="text-[10.5px] text-slate-400 leading-tight mt-0.5">
+                        Fast, air-gapped structural analysis · Zero telemetry
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-center px-1">
+                    <div className="w-7 h-7 rounded-full bg-gradient-to-r from-sky-500/20 to-indigo-500/25 border border-sky-400/35 flex items-center justify-center">
+                      <ArrowRight className="w-3.5 h-3.5 text-sky-300 rotate-90 md:rotate-0" />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 rounded-xl bg-[#0B1233]/85 border border-indigo-400/30 px-3.5 py-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center shrink-0">
+                      <BrainCircuit className="w-4 h-4 text-indigo-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-mono uppercase tracking-wider text-indigo-300 font-semibold">
+                        Stage 2 · Optional Judge
+                      </div>
+                      <div className="text-xs font-bold text-white leading-snug">
+                        Optional AI Context Triage &amp; 1-Click Verified Fixes
+                      </div>
+                      <div className="text-[10.5px] text-slate-400 leading-tight mt-0.5">
+                        Verifies surrounding context to drop false positives (BYOK / Ollama)
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -730,7 +780,7 @@ ${f.fixed_code}
                         {isScanning || isScanningRepo ? "Scanning AST Graph..." : "System Ready"}
                       </div>
                       <div className="text-[10.5px] text-slate-400">
-                        All deterministic AST &amp; taint engines operational.
+                        Stage 1 deterministic AST ready • Optional Stage 2 AI triage.
                       </div>
                     </div>
                   </div>
