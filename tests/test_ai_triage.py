@@ -440,3 +440,17 @@ def test_daily_radar_ai_triage_paces_gemini_and_retries_429_503(monkeypatch):
     assert [f["file"] for f in verified[0]["findings"]] == ["a.py", "d.py"]
     assert all(f["ai_triage"]["verdict"] == "TRUE_POSITIVE" for f in verified[0]["findings"])
     assert stats == {"dropped_fp_or_hardening": 0, "dropped_unverified": 2, "kept_true_positive": 2}
+
+
+def test_triage_prompt_classifies_sanitized_local_os_metadata_as_hardening():
+    prompt = ai_reasoner._build_triage_prompt(
+        _sample_finding(line=10, cwe="CWE-78", snippet='subprocess.run(f"ip {iface}", shell=True)'),
+        "iface = sanitize_shell_chars(ifconfig_out)",
+        "net/info.py",
+    )
+    assert "trusted local OS/system command output" in prompt
+    assert "ifconfig" in prompt
+    assert "shell metacharacters" in prompt
+    assert "quotes, `$`, backticks, backslashes, newlines" in prompt
+    assert "HARDENING_ONLY" in prompt
+    assert "TRUE_POSITIVE" in prompt

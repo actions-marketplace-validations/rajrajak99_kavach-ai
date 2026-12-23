@@ -296,7 +296,7 @@ Flagged line: {problem_code}
 Determine whether this finding is:
 - "TRUE_POSITIVE": real, exploitable vulnerability reachable from untrusted input or containing a genuine exposed secret.
 - "FALSE_POSITIVE": safe code, non-sink helper, sanitizer/allowlist-protected, client-only SSRF, constant/placeholder, or unreachable pattern.
-- "HARDENING_ONLY": defense-in-depth improvement only (e.g., operator/env config URL, internal maintenance helper) with no untrusted exploit path.
+- "HARDENING_ONLY": defense-in-depth improvement only (e.g., operator/env config URL, internal maintenance helper) with no untrusted exploit path. When a variable comes from trusted local OS/system command output (e.g., local `ifconfig` / system metadata) AND is sanitized against shell metacharacters (quotes, `$`, backticks, backslashes, newlines) before reaching `exec`/`subprocess`, classify it as `HARDENING_ONLY` (HARDENING) rather than an exploitable `TRUE_POSITIVE` vulnerability.
 
 Return ONLY a single valid JSON object matching this exact schema (no markdown, no extra text):
 {{
