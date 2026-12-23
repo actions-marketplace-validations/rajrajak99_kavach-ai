@@ -13,8 +13,9 @@ from typing import Optional
 NON_PROD_PATH_RE = re.compile(
     r"(?:^|[/\\])(?:"
     r"docs|documentation|examples|samples|competitions|benchmarks|"
-    r"tests|__tests__|integrationTests|e2e|fixtures|mocks|"
-    r"cicd|ci|scripts|resources|build|migrations|"
+    r"tests|__tests__|integration|integrationTests|e2e|(?:[a-zA-Z0-9._-]+-)?e2e-tests|"
+    r"fixtures|mocks|demo|"
+    r"cicd|ci|scripts|build-scripts|resources|build|migrations|"
     r"alembic[/\\]versions|\.claude[/\\]skills"
     r")(?:[/\\]|$)",
     re.IGNORECASE,
@@ -152,12 +153,22 @@ def _is_sqlglot_safe_builder(node: ast.AST) -> bool:
     return False
 
 
+SQL_SANITIZERS = frozenset({
+    "psycopg2.sql.Identifier",
+    "psycopg.sql.Identifier",
+    "sql.Identifier",
+    "sqlalchemy.sql.quoted_name",
+    "connection.ops.quote_name",
+    "ops.quote_name",
+})
+
+
 def is_sql_sanitizer_call(node: ast.AST) -> bool:
     """
     Return True for known SQL identifier/literal sanitizer builders such as
     sqlglot exp.to_identifier(..., quoted=True)/.sql(), exp.Literal.string/number,
     qualified_name, quoted_identifier, quote_ident, psycopg(2).sql.Identifier,
-    and sqlalchemy.sql.quoted_name.
+    sqlalchemy.sql.quoted_name, and Django connection.ops.quote_name / ops.quote_name.
     """
     if not isinstance(node, ast.Call):
         return False
@@ -181,12 +192,7 @@ def is_sql_sanitizer_call(node: ast.AST) -> bool:
 
     if fn_name in _SQL_IDENT_HELPER_NAMES:
         return True
-    if dotted in (
-        "psycopg2.sql.Identifier",
-        "psycopg.sql.Identifier",
-        "sql.Identifier",
-        "sqlalchemy.sql.quoted_name",
-    ):
+    if dotted in SQL_SANITIZERS:
         return True
     return False
 

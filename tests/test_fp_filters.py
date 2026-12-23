@@ -48,12 +48,18 @@ def test_is_non_prod_path_matches_all_configured_dirs_and_keeps_prod():
         "tests/test_app.py",
         "web/__tests__/comp.tsx",
         "pkg/integrationTests/flow.ts",
+        "integration/helpers/playwright-fixture.ts",
+        "integration/loader-test.ts",
         "e2e/login.spec.ts",
+        "e2e-tests/checkout.spec.ts",
+        "web-e2e-tests/login.spec.ts",
         "fixtures/data.py",
         "mocks/server.ts",
+        "demo/server.py",
         "cicd/deploy.py",
         "ci/check.py",
         "scripts/sync.py",
+        "build-scripts/release.py",
         "resources/seed.py",
         "build/gen.py",
         "migrations/001_init.py",
@@ -68,6 +74,8 @@ def test_is_non_prod_path_matches_all_configured_dirs_and_keeps_prod():
         "app/services/auth.py",
         "internal/handler/proxy.go",
         "pkg/storage/db.go",
+        "app/services/demo_service.py",
+        "app/integration_service.py",
         "main.py",
     ]
     for path in prod:
@@ -96,6 +104,8 @@ def test_python_ast_helpers_unit():
     assert is_sql_sanitizer_call(ast.parse("psycopg2.sql.Identifier(tbl)").body[0].value) is True
     assert is_sql_sanitizer_call(ast.parse("psycopg.sql.Identifier(tbl)").body[0].value) is True
     assert is_sql_sanitizer_call(ast.parse("sqlalchemy.sql.quoted_name(tbl, True)").body[0].value) is True
+    assert is_sql_sanitizer_call(ast.parse("connection.ops.quote_name(tbl)").body[0].value) is True
+    assert is_sql_sanitizer_call(ast.parse("ops.quote_name(col)").body[0].value) is True
     assert is_sql_sanitizer_call(ast.parse("str(user_input)").body[0].value) is False
 
 
@@ -183,6 +193,13 @@ def query_with_sqlglot(cursor, col, val):
     lit = exp.Literal.string(val).sql(dialect="postgres")
     cursor.execute(f"SELECT {ident} FROM events WHERE kind = {lit}")
     cursor.execute(f"SELECT {exp.to_identifier(col, quoted=True).sql()} FROM events")
+
+def query_with_django_quote_name(connection, ops, tbl, col):
+    quoted_tbl = connection.ops.quote_name(tbl)
+    quoted_col = ops.quote_name(col)
+    with connection.cursor() as cursor:
+        cursor.execute(f"SELECT {quoted_col} FROM {quoted_tbl}")
+        cursor.execute(f"SELECT {ops.quote_name(col)} FROM {connection.ops.quote_name(tbl)}")
 """
     findings = _scan_py(code, filename="app/queries.py")
     assert [f for f in findings if f.cwe_id in ("CWE-502", "CWE-89")] == []

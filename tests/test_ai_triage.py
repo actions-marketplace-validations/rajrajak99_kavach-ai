@@ -208,6 +208,61 @@ def test_timeout_http_error_and_malformed_json_fail_open(monkeypatch):
     assert r3.verdict == "UNVERIFIED"
 
 
+def test_gemini_http_error_surfaces_status_and_body_without_leaking_secret(monkeypatch, caplog):
+    import io
+    import urllib.error
+
+    _clear_ai_env(monkeypatch)
+    secret = "my-super-secret-gemini-token-9876"
+    aiza_secret = "AIzaSyDummyLeakTestKey1234567890"
+    monkeypatch.setenv("GEMINI_API_KEY", secret)
+
+    # 1. requests path: HTTP 404 with JSON error body containing secrets
+    def return_404(*args, **kwargs):
+        resp = MagicMock()
+        resp.status_code = 404
+        resp.text = json.dumps({
+            "error": {
+                "code": 404,
+                "status": "NOT_FOUND",
+                "message": f"Model not found for key {secret} / {aiza_secret}",
+            }
+        })
+        return resp
+
+    monkeypatch.setattr(ai_reasoner.requests, "post", return_404)
+    with caplog.at_level("WARNING", logger="core.ai_reasoner"):
+        res_404 = triage_finding(_sample_finding(), "x = 1\n", "app.py")
+    assert res_404.verdict == "UNVERIFIED"
+    assert "RuntimeError" in res_404.reason
+    assert "HTTP 404" in res_404.reason
+    assert "NOT_FOUND: Model not found" in res_404.reason
+    assert "[REDACTED]" in res_404.reason
+    assert secret not in res_404.reason
+    assert aiza_secret not in res_404.reason
+    assert secret not in caplog.text
+    assert aiza_secret not in caplog.text
+
+    # 2. urllib fallback path: HTTPError 403 redacts key
+    monkeypatch.setattr(ai_reasoner, "requests", None)
+
+    def raise_urllib_403(req, timeout=15):
+        err_body = json.dumps({
+            "error": {"status": "INVALID_ARGUMENT", "message": f"API key not valid: {secret}"}
+        }).encode("utf-8")
+        raise urllib.error.HTTPError(
+            req.full_url, 403, "Forbidden", hdrs=None, fp=io.BytesIO(err_body)
+        )
+
+    monkeypatch.setattr(ai_reasoner.urllib.request, "urlopen", raise_urllib_403)
+    res_403 = triage_finding(_sample_finding(), "x = 1\n", "app.py")
+    assert res_403.verdict == "UNVERIFIED"
+    assert "HTTP 403" in res_403.reason
+    assert "INVALID_ARGUMENT: API key not valid" in res_403.reason
+    assert secret not in res_403.reason
+    assert "[REDACTED]" in res_403.reason
+
+
 def test_cli_ai_triage_drops_high_confidence_fp_and_attaches_reason(monkeypatch, tmp_path, capsys):
     target = Path(tmp_path) / "vuln.py"
     target.write_text(
