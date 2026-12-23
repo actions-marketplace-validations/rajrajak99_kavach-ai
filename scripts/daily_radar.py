@@ -950,17 +950,12 @@ def _build_pr_and_email_drafts(item: Dict[str, Any]) -> Tuple[str, str, Dict[str
         if meta.get("security_md_found")
         else "I'd be happy to open a minimal, tested PR or share details privately if you prefer."
     )
-    pilot_line = (
-        "If your team also wants an automated pre-merge security gate on private repos and PRs, "
-        "happy to set up a quick Kavach AI pilot (https://kavach-security.vercel.app)."
-    )
     body = (
         f"Hi {owner_label},\n\n"
         f"I ran a local static AST/taint scan on {full_name} and wanted to flag a potential {cwe} "
         f"({category}) pattern at {file_path}:L{line_no} ({primary['url']}).\n\n"
         f"Flagged line:\n  {primary['snippet']}\n\n"
         f"{disclosure_line}\n\n"
-        f"{pilot_line}\n\n"
         f"Best,\nRaja Rajak (Kavach AI — https://github.com/rajrajak99/kavach-ai)"
     )
     email_draft = {
@@ -986,22 +981,25 @@ def apply_ai_triage_to_hits(
     hits: List[Dict[str, Any]],
     min_drop_confidence: float = 0.75,
     triage_fn: Optional[Callable[..., Any]] = None,
-    pacing_seconds: float = 2.5,
+    pacing_seconds: float = 4.5,
     max_retries: int = 2,
-    retry_base_seconds: float = 5.0,
+    retry_base_seconds: float = 10.0,
     sleep_fn: Optional[Callable[[float], None]] = None,
+    verified_only: bool = False,
+    stats_out: Optional[Dict[str, int]] = None,
 ) -> List[Dict[str, Any]]:
     """
     Runs Stage 2 AI triage judge ONLY on shortlisted Daily Radar candidates.
-    Paces consecutive Gemini calls and retries transient HTTP 429/503 failures
-    with exponential backoff. Drops findings classified as FALSE_POSITIVE or
-    HARDENING_ONLY with confidence >= min_drop_confidence, and attaches verdict
-    metadata to survivors.
+    Paces consecutive Gemini calls (~13 RPM) and retries transient HTTP 429/503
+    failures with exponential backoff. Drops findings classified as
+    FALSE_POSITIVE or HARDENING_ONLY with confidence >= min_drop_confidence.
+    When verified_only=True, keeps strictly TRUE_POSITIVE verdicts.
     """
     judge = triage_fn or triage_finding
     sleeper = (lambda sec: sleep_fn(sec)) if sleep_fn is not None else time.sleep
     verified_hits: List[Dict[str, Any]] = []
     last_was_gemini = False
+    counts = {"dropped_fp_or_hardening": 0, "dropped_unverified": 0, "kept_true_positive": 0}
 
     for item in hits:
         kept_findings: List[Dict[str, Any]] = []
@@ -1023,7 +1021,13 @@ def apply_ai_triage_to_hits(
             verdict = str(getattr(tr, "verdict", "UNVERIFIED") or "UNVERIFIED").upper()
             confidence = float(getattr(tr, "confidence", 0.0) or 0.0)
             if verdict in ("FALSE_POSITIVE", "HARDENING_ONLY") and confidence >= min_drop_confidence:
+                counts["dropped_fp_or_hardening"] += 1
                 continue
+            if verified_only and verdict != "TRUE_POSITIVE":
+                counts["dropped_unverified"] += 1
+                continue
+            if verdict == "TRUE_POSITIVE":
+                counts["kept_true_positive"] += 1
             enriched = dict(f)
             enriched["ai_triage"] = {
                 "verdict": verdict,
@@ -1038,6 +1042,8 @@ def apply_ai_triage_to_hits(
             copied = dict(item)
             copied["findings"] = kept_findings
             verified_hits.append(copied)
+    if stats_out is not None:
+        stats_out.update(counts)
     return verified_hits
 
 
@@ -1046,6 +1052,7 @@ def build_report(
     scanned_count: int,
     top_k: int = 6,
     noise_metrics: Optional[Dict[str, Any]] = None,
+    triage_stats: Optional[Dict[str, int]] = None,
 ) -> str:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     selected = hits[:top_k] if top_k > 0 else []
@@ -1056,8 +1063,14 @@ def build_report(
         f"Scanned **{scanned_count}** active public repositories (pushed within 14 days) and selected the **Top {len(selected)}** verified high-confidence candidates (cap `--top-k {top_k}`). "
         "**Human verification required** before opening any upstream PR or sending any email.",
         f"- **Wild-Repo Noise Metrics:** `{int(nm.get('total_loc') or 0):,}` scanned LOC · median `{float(nm.get('median_per_kloc') or 0.0):.2f}` findings/1k LOC · p95 `{float(nm.get('p95_per_kloc') or 0.0):.2f}` findings/1k LOC",
-        "",
     ]
+    if triage_stats:
+        lines.append(
+            f"- **Stage 2 AI Triage:** `{triage_stats.get('kept_true_positive', 0)}` verified `TRUE_POSITIVE` · "
+            f"`{triage_stats.get('dropped_fp_or_hardening', 0)}` FP/hardening dropped · "
+            f"`{triage_stats.get('dropped_unverified', 0)}` unverified skipped (transient API/quota error)"
+        )
+    lines.append("")
     if not selected:
         lines.append("0 verified high-confidence leads today")
         return "\n".join(lines)
@@ -1210,9 +1223,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.merge:
         merge_paths = [Path(p) for p in args.merge]
         top_hits, scanned_total, noise_metrics = merge_radar_payloads(merge_paths, top_k=args.top_k)
+        triage_stats: Optional[Dict[str, int]] = None
         if ai_triage_enabled:
-            top_hits = apply_ai_triage_to_hits(top_hits)
-        report = build_report(top_hits, scanned_total, top_k=args.top_k, noise_metrics=noise_metrics)
+            triage_stats = {}
+            top_hits = apply_ai_triage_to_hits(top_hits, verified_only=True, stats_out=triage_stats)
+        report = build_report(top_hits, scanned_total, top_k=args.top_k, noise_metrics=noise_metrics, triage_stats=triage_stats)
         if args.out:
             Path(args.out).write_text(report, encoding="utf-8")
         else:
@@ -1263,8 +1278,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         save_seen_cache(cache_path, seen_cache)
 
     top_hits = rank_and_select_top_k(hits, top_k=args.top_k)
+    triage_stats = None
     if ai_triage_enabled and not (args.json_out and not args.out):
-        top_hits = apply_ai_triage_to_hits(top_hits)
+        triage_stats = {}
+        top_hits = apply_ai_triage_to_hits(top_hits, verified_only=True, stats_out=triage_stats)
     noise_metrics = compute_noise_metrics(repo_stats)
 
     if args.json_out:
@@ -1275,7 +1292,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         }
         Path(args.json_out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-    report = build_report(top_hits, len(repos), top_k=args.top_k, noise_metrics=noise_metrics)
+    report = build_report(top_hits, len(repos), top_k=args.top_k, noise_metrics=noise_metrics, triage_stats=triage_stats)
     if args.out:
         Path(args.out).write_text(report, encoding="utf-8")
     elif not args.json_out:

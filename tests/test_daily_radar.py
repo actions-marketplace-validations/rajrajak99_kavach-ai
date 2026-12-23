@@ -168,7 +168,8 @@ def test_build_report_and_main_include_phone_ready_pr_and_email_drafts(monkeypat
     assert "- **To:** `sec@acme.dev`" in md
     assert "- **Subject:** `Security note for acme/payments: CWE-89 in orders.py (L42)`" in md
     assert "SECURITY.md:" in md
-    assert "If your team also wants an automated pre-merge security gate on private repos and PRs, happy to set up a quick Kavach AI pilot (https://kavach-security.vercel.app)." in md
+    assert "happy to set up a quick Kavach AI pilot" not in md
+    assert "kavach-security.vercel.app" not in md
 
 
 def test_is_business_domain_email_excludes_free_personal_providers():
@@ -287,12 +288,10 @@ def test_commercial_org_and_business_email_boost_ranks_b2b_above_hobby_repo(monk
 
     _, _, draft = daily_radar._build_pr_and_email_drafts(b2b_item)
     sec_idx = draft["body"].index("I ran a local static AST/taint scan")
-    pilot_idx = draft["body"].index(
-        "If your team also wants an automated pre-merge security gate on private repos and PRs, "
-        "happy to set up a quick Kavach AI pilot (https://kavach-security.vercel.app)."
-    )
     best_idx = draft["body"].index("Best,\nRaja Rajak")
-    assert sec_idx < pilot_idx < best_idx
+    assert sec_idx < best_idx
+    assert "happy to set up a quick Kavach AI pilot" not in draft["body"]
+    assert "kavach-security.vercel.app" not in draft["body"]
 
 
 def test_strict_gate_suppresses_cli_fetch_and_keeps_web_reachable_ssrf():

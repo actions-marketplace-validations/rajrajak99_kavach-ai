@@ -428,5 +428,15 @@ def test_daily_radar_ai_triage_paces_gemini_and_retries_429_503(monkeypatch):
     assert findings["b.py"]["verdict"] == "UNVERIFIED"
     assert findings["c.py"]["verdict"] == "UNVERIFIED"
     assert findings["d.py"]["verdict"] == "TRUE_POSITIVE"
-    # a.py: 5s, 10s backoff; pacing 2.5s before b.py; b.py: 5s, 10s backoff; pacing 2.5s before c.py; no pacing before d.py (after openai)
-    assert sleeps == [5.0, 10.0, 2.5, 5.0, 10.0, 2.5]
+    # a.py: 10s, 20s backoff; pacing 4.5s before b.py; b.py: 10s, 20s backoff; pacing 4.5s before c.py; no pacing before d.py (after openai)
+    assert sleeps == [10.0, 20.0, 4.5, 10.0, 20.0, 4.5]
+
+    # verified_only=True keeps strictly TRUE_POSITIVE findings and records dropped counts
+    calls.update({"a.py": 0, "b.py": 0, "c.py": 0, "d.py": 0})
+    stats = {}
+    verified = daily_radar.apply_ai_triage_to_hits(
+        hits, triage_fn=scripted_judge, sleep_fn=lambda _s: None, verified_only=True, stats_out=stats
+    )
+    assert [f["file"] for f in verified[0]["findings"]] == ["a.py", "d.py"]
+    assert all(f["ai_triage"]["verdict"] == "TRUE_POSITIVE" for f in verified[0]["findings"])
+    assert stats == {"dropped_fp_or_hardening": 0, "dropped_unverified": 2, "kept_true_positive": 2}
