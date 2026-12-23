@@ -168,7 +168,8 @@ def test_build_report_and_main_include_phone_ready_pr_and_email_drafts(monkeypat
     assert "- **To:** `sec@acme.dev`" in md
     assert "- **Subject:** `Security note for acme/payments: CWE-89 in orders.py (L42)`" in md
     assert "SECURITY.md:" in md
-    assert "If your team also wants an automated pre-merge security gate on private repos and PRs, happy to set up a quick Kavach AI pilot (https://kavach-security.vercel.app)." in md
+    assert "happy to set up a quick Kavach AI pilot" not in md
+    assert "kavach-security.vercel.app" not in md
 
 
 def test_is_business_domain_email_excludes_free_personal_providers():
@@ -277,22 +278,20 @@ def test_commercial_org_and_business_email_boost_ranks_b2b_above_hobby_repo(monk
 
     b2b_score = daily_radar.score_candidate_repo(b2b_item)
     hobby_score = daily_radar.score_candidate_repo(hobby_item)
-    # B2B gets 25(HIGH)+10(CWE-918)+5(count)+0.3(stars)+25(Org+site)+30(biz email) = 95.3
-    # Hobby gets 40(CRITICAL)+25(CWE-89)+5(count)+2.0(stars)+0+0 = 72.0
-    assert b2b_score == 95.3
-    assert hobby_score == 72.0
+    # B2B gets 25(HIGH)+10(CWE-918)+5(count)+0.3(stars)+40(sweet spot)+10(site)+30(direct biz email) = 120.3
+    # Hobby gets 40(CRITICAL)+25(CWE-89)+5(count)+2.0(stars)+40(sweet spot)+0(no site)+0(free gmail) = 112.0
+    assert b2b_score == 120.3
+    assert hobby_score == 112.0
 
     ranked = daily_radar.rank_and_select_top_k([hobby_item, b2b_item], top_k=6)
     assert [r["repo"]["full_name"] for r in ranked] == ["acme-ai/cloud-agent", "hobby-dev/toy-script"]
 
     _, _, draft = daily_radar._build_pr_and_email_drafts(b2b_item)
     sec_idx = draft["body"].index("I ran a local static AST/taint scan")
-    pilot_idx = draft["body"].index(
-        "If your team also wants an automated pre-merge security gate on private repos and PRs, "
-        "happy to set up a quick Kavach AI pilot (https://kavach-security.vercel.app)."
-    )
     best_idx = draft["body"].index("Best,\nRaja Rajak")
-    assert sec_idx < pilot_idx < best_idx
+    assert sec_idx < best_idx
+    assert "happy to set up a quick Kavach AI pilot" not in draft["body"]
+    assert "kavach-security.vercel.app" not in draft["body"]
 
 
 def test_strict_gate_suppresses_cli_fetch_and_keeps_web_reachable_ssrf():
@@ -606,5 +605,340 @@ def test_seven_day_seen_cache_and_matrix_merge(tmp_path, monkeypatch):
     assert "Scanned **101** active public repositories" in merged
     assert "org/fresh-go" in merged
     assert "org/fresh-py" in merged
+
+
+def test_is_generic_email_and_is_academic_email():
+    for generic in (
+        "info@acme.io",
+        "support@acme.io",
+        "contact@acme.io",
+        "github@acme.io",
+        "jobs@acme.io",
+        "jobs+eng@acme.io",
+        "careers@acme.io",
+        "hr@acme.io",
+        "hello@acme.io",
+        "hi@acme.io",
+        "sales@acme.io",
+        "admin@acme.io",
+        "team@acme.io",
+        "noreply@acme.io",
+        "no-reply@acme.io",
+        "12345+alice@users.noreply.github.com",
+        "opensource@acme.io",
+        "press@acme.io",
+        "media@acme.io",
+        "legal@acme.io",
+        "billing@acme.io",
+        "office@acme.io",
+    ):
+        assert daily_radar.is_generic_email(generic) is True, f"Expected generic: {generic}"
+
+    for non_generic in (
+        "alice@acme.io",
+        "security@acme.io",
+        "founder@startup.dev",
+        "cto@company.com",
+        "",
+    ):
+        assert daily_radar.is_generic_email(non_generic) is False, f"Expected non-generic: {non_generic}"
+
+    for academic in (
+        "prof@mit.edu",
+        "lab@cs.tsinghua.edu.cn",
+        "sec@ox.ac.uk",
+        "research@iitb.ac.in",
+        "team@unsw.edu.au",
+    ):
+        assert daily_radar.is_academic_email(academic) is True, f"Expected academic: {academic}"
+
+    for non_academic in ("alice@acme.io", "dev@edu-startup.com", ""):
+        assert daily_radar.is_academic_email(non_academic) is False
+
+
+def test_resolve_founder_contact_skips_bots_prefers_founder_and_handles_generic_and_jobs(monkeypatch):
+    def fake_get_founder(url, headers=None, timeout=10):
+        resp = MagicMock()
+        if "/contributors?per_page=5" in url:
+            resp.ok = True
+            resp.json.return_value = [
+                {"login": "dependabot[bot]", "type": "Bot", "contributions": 200},
+                {"login": "cursoragent", "type": "User", "contributions": 150},
+                {"login": "ci-helper", "type": "Bot", "contributions": 120},
+                {"login": "bob-dev", "type": "User", "contributions": 80},
+                {"login": "alice-ceo", "type": "User", "contributions": 45},
+            ]
+            return resp
+        if url.endswith("/users/bob-dev"):
+            resp.ok = True
+            resp.json.return_value = {
+                "name": "Bob Builder",
+                "email": "bob@acme.io",
+                "twitter_username": "",
+                "blog": "",
+                "bio": "Backend engineer",
+            }
+            return resp
+        if url.endswith("/users/alice-ceo"):
+            resp.ok = True
+            resp.json.return_value = {
+                "name": "Alice Chen",
+                "email": "alice@acme.io",
+                "twitter_username": "alicechen",
+                "blog": "https://alice.dev",
+                "bio": "Co-founder & CTO building Acme AI",
+            }
+            return resp
+        raise AssertionError(f"Unexpected bot or unknown lookup: {url}")
+
+    monkeypatch.setattr(daily_radar.requests, "get", fake_get_founder)
+    contact = daily_radar.resolve_founder_contact("acme", "agent", org_email="info@acme.io")
+    assert contact == {
+        "target_email": "alice@acme.io",
+        "target_type": "founder_direct",
+        "target_name": "Alice Chen",
+        "github_login": "alice-ceo",
+        "twitter": "alicechen",
+        "blog": "https://alice.dev",
+        "recommended_channel": "direct_founder_email",
+    }
+
+    # Only generic org email and no direct contributor emails -> direct_pr
+    def fake_get_generic(url, headers=None, timeout=10):
+        resp = MagicMock()
+        if "/contributors?per_page=5" in url:
+            resp.ok = True
+            resp.json.return_value = [
+                {"login": "no-email-dev", "type": "User", "contributions": 30},
+            ]
+            return resp
+        if url.endswith("/users/no-email-dev"):
+            resp.ok = True
+            resp.json.return_value = {
+                "name": "No Email Dev",
+                "email": "123+noemail@users.noreply.github.com",
+                "twitter_username": "noemaildev",
+                "blog": "https://acme.io",
+                "bio": "Maintainer of Acme",
+            }
+            return resp
+        resp.ok = False
+        return resp
+
+    monkeypatch.setattr(daily_radar.requests, "get", fake_get_generic)
+    generic_contact = daily_radar.resolve_founder_contact("acme", "agent", org_email="info@acme.io")
+    assert generic_contact["target_email"] == "info@acme.io"
+    assert generic_contact["target_type"] == "org_generic"
+    assert generic_contact["recommended_channel"] == "direct_pr"
+
+    # Never select jobs@ emails as outreach recipients
+    jobs_contact = daily_radar.resolve_founder_contact("acme", "agent", org_email="jobs@acme.io")
+    assert jobs_contact["target_email"] == ""
+    assert jobs_contact["target_type"] == "org_generic"
+    assert jobs_contact["recommended_channel"] == "direct_pr"
+
+    # Contributor with jobs@ email is skipped in favor of fallback
+    def fake_get_jobs_contrib(url, headers=None, timeout=10):
+        resp = MagicMock()
+        if "/contributors?per_page=5" in url:
+            resp.ok = True
+            resp.json.return_value = [{"login": "hiring", "type": "User", "contributions": 50}]
+            return resp
+        if url.endswith("/users/hiring"):
+            resp.ok = True
+            resp.json.return_value = {"name": "Hiring", "email": "jobs@acme.io", "bio": "Founder"}
+            return resp
+        resp.ok = False
+        return resp
+
+    monkeypatch.setattr(daily_radar.requests, "get", fake_get_jobs_contrib)
+    jobs_contrib_contact = daily_radar.resolve_founder_contact("acme", "agent", org_email="jobs@acme.io")
+    assert jobs_contrib_contact["target_email"] == ""
+    assert jobs_contrib_contact["recommended_channel"] == "direct_pr"
+
+
+def test_resolve_founder_contact_and_meta_preserve_security_md_precedence(monkeypatch):
+    sec_md = (
+        "# Security Policy\n"
+        "Please report vulnerabilities privately to security@acme-startup.io "
+        "or via GitHub Private Vulnerability Reporting.\n"
+    )
+    sec_b64 = base64.b64encode(sec_md.encode("utf-8")).decode("ascii")
+
+    def fake_get(url, headers=None, timeout=10):
+        resp = MagicMock()
+        if url.endswith("/contents/SECURITY.md"):
+            resp.ok = True
+            resp.json.return_value = {
+                "content": sec_b64,
+                "encoding": "base64",
+                "html_url": "https://github.com/acme-startup/core/blob/main/SECURITY.md",
+            }
+            return resp
+        if url.endswith("/users/acme-startup"):
+            resp.ok = True
+            resp.json.return_value = {
+                "type": "Organization",
+                "name": "Acme Startup",
+                "email": "info@acme-startup.io",
+                "blog": "https://acme-startup.io",
+            }
+            return resp
+        if "/contributors?per_page=5" in url:
+            resp.ok = True
+            resp.json.return_value = [{"login": "maya-cto", "type": "User", "contributions": 100}]
+            return resp
+        if url.endswith("/users/maya-cto"):
+            resp.ok = True
+            resp.json.return_value = {
+                "name": "Maya Lin",
+                "email": "maya@acme-startup.io",
+                "twitter_username": "mayalin",
+                "blog": "https://mayalin.dev",
+                "bio": "Co-founder & CTO at Acme Startup",
+            }
+            return resp
+        resp.ok = False
+        return resp
+
+    monkeypatch.setattr(daily_radar.requests, "get", fake_get)
+    meta = daily_radar.fetch_repo_outreach_meta(
+        "acme-startup/core",
+        "acme-startup",
+        repo={"stargazers_count": 420, "homepage": "https://acme-startup.io", "owner": {"type": "Organization"}},
+    )
+    assert meta["recommended_channel"] == "security_advisory"
+    assert meta["recommended_to"] == "security@acme-startup.io"
+    assert meta["founder_contact"]["target_email"] == "maya@acme-startup.io"
+    assert meta["founder_contact"]["target_type"] == "founder_direct"
+    assert meta["founder_contact"]["github_login"] == "maya-cto"
+
+    # Dedicated security email without advisory-only wording keeps security_md_email primary
+    c_only_sec = daily_radar.resolve_founder_contact(
+        "acme-startup",
+        "core",
+        org_email="info@acme-startup.io",
+        security_emails=["security@acme-startup.io"],
+        security_md_found=True,
+        prefers_private_advisory=False,
+    )
+    assert c_only_sec["recommended_channel"] == "security_md_email"
+    assert c_only_sec["target_email"] == "maya@acme-startup.io"
+
+
+def test_compute_b2b_startup_boost_and_ranking():
+    startup_contact = {"target_email": "alice@startup.io", "target_type": "founder_direct"}
+    maintainer_contact = {"target_email": "bob@startup.io", "target_type": "maintainer_direct"}
+    mega_contact = {"target_email": "info@mega.com", "target_type": "org_generic"}
+    edu_contact = {"target_email": "lab@mit.edu", "target_type": "org_generic"}
+
+    # 100..5000 (+40) + founder_direct (+45) + website (+10) = +95
+    assert daily_radar.compute_b2b_startup_boost(400, startup_contact, True) == 95.0
+    # 100..5000 (+40) + maintainer_direct (+30) = +70
+    assert daily_radar.compute_b2b_startup_boost(400, maintainer_contact, False) == 70.0
+    # 50..99 (+15) and 5001..15000 (+15)
+    assert daily_radar.compute_b2b_startup_boost(75, {"target_type": "org_direct", "target_email": "a@b.io"}, False) == 15.0
+    assert daily_radar.compute_b2b_startup_boost(9000, {"target_type": "org_direct", "target_email": "a@b.io"}, True) == 25.0
+    # >15000 (-25) + org_generic (-20) + website (+10) = -35
+    assert daily_radar.compute_b2b_startup_boost(35000, mega_contact, True) == -35.0
+    # 100..5000 (+40) + org_generic (-20) + academic (-30) = -10
+    assert daily_radar.compute_b2b_startup_boost(400, edu_contact, False) == -10.0
+
+    base_finding = [{
+        "file": "api/run.py",
+        "line": 10,
+        "cwe": "CWE-78",
+        "severity": "CRITICAL",
+        "category": "Command Injection",
+        "snippet": "subprocess.run(cmd, shell=True)",
+        "url": "https://github.com/org/repo/blob/main/api/run.py#L10",
+    }]
+    startup_item = {
+        "repo": {"full_name": "startup/app", "stargazers_count": 400, "homepage": "https://startup.io", "owner": {"type": "Organization"}},
+        "outreach_meta": {"founder_contact": startup_contact, "is_organization": True, "has_website": True, "recommended_to": "alice@startup.io"},
+        "findings": base_finding,
+    }
+    mega_item = {
+        "repo": {"full_name": "mega/platform", "stargazers_count": 35000, "homepage": "https://mega.com", "owner": {"type": "Organization"}},
+        "outreach_meta": {"founder_contact": mega_contact, "is_organization": True, "has_website": True, "recommended_to": "info@mega.com"},
+        "findings": base_finding,
+    }
+    edu_item = {
+        "repo": {"full_name": "uni/lab", "stargazers_count": 400, "homepage": "", "owner": {"type": "Organization"}},
+        "outreach_meta": {"founder_contact": edu_contact, "is_organization": True, "has_website": False, "recommended_to": "lab@mit.edu"},
+        "findings": base_finding,
+    }
+
+    ranked = daily_radar.rank_and_select_top_k([edu_item, mega_item, startup_item], top_k=3)
+    assert [item["repo"]["full_name"] for item in ranked] == ["startup/app", "mega/platform", "uni/lab"]
+
+
+def test_report_renders_founder_contact_channel_and_first_name_greeting():
+    finding = [{
+        "file": "api/exec.py",
+        "line": 14,
+        "cwe": "CWE-78",
+        "severity": "CRITICAL",
+        "category": "Command Injection",
+        "snippet": "subprocess.run(cmd, shell=True)",
+        "context": "> 14 | subprocess.run(cmd, shell=True)",
+        "url": "https://github.com/acme/api/blob/main/api/exec.py#L14",
+    }]
+
+    founder_item = {
+        "repo": {"full_name": "acme/api", "html_url": "https://github.com/acme/api", "stargazers_count": 420, "language": "Python"},
+        "outreach_meta": {
+            "security_md_found": False,
+            "owner_name": "Acme Inc",
+            "owner_email": "info@acme.io",
+            "is_organization": True,
+            "has_website": True,
+            "website_url": "https://acme.io",
+            "founder_contact": {
+                "target_email": "alice@acme.io",
+                "target_type": "founder_direct",
+                "target_name": "Alice Chen",
+                "github_login": "alicechen",
+                "twitter": "alicechen",
+                "blog": "https://alice.dev",
+                "recommended_channel": "direct_founder_email",
+            },
+            "recommended_channel": "direct_founder_email",
+            "recommended_to": "alice@acme.io",
+        },
+        "findings": finding,
+    }
+    md_founder = daily_radar.build_report([founder_item], scanned_count=5, top_k=6)
+    assert "**Lead / Founder Contact:** Alice Chen (`@alicechen`) · `alice@acme.io` (`founder_direct`)" in md_founder
+    assert "X: [@alicechen](https://x.com/alicechen)" in md_founder
+    assert "Blog: [https://alice.dev](https://alice.dev)" in md_founder
+    assert "**Recommended Channel:** `Direct Founder Email`" in md_founder
+    assert "Hi Alice," in md_founder
+    assert "happy to set up a quick Kavach AI pilot" not in md_founder
+
+    pr_item = {
+        "repo": {"full_name": "acme/generic", "html_url": "https://github.com/acme/generic", "stargazers_count": 300, "language": "Python"},
+        "outreach_meta": {
+            "security_md_found": False,
+            "owner_name": "Acme Generic",
+            "owner_email": "info@acme.io",
+            "founder_contact": {
+                "target_email": "info@acme.io",
+                "target_type": "org_generic",
+                "target_name": "Dev One",
+                "github_login": "devone",
+                "twitter": "",
+                "blog": "",
+                "recommended_channel": "direct_pr",
+            },
+            "recommended_channel": "direct_pr",
+            "recommended_to": "Direct GitHub PR (https://github.com/acme/generic)",
+        },
+        "findings": finding,
+    }
+    md_pr = daily_radar.build_report([pr_item], scanned_count=5, top_k=6)
+    assert "**Recommended Channel:** `Direct GitHub PR`" in md_pr
+    assert "[Open Direct GitHub PR](https://github.com/acme/generic)" in md_pr
+    assert "mailto:info@acme.io" not in md_pr
 
 

@@ -556,7 +556,7 @@ ${f.fixed_code}
                           Deterministic AST Speed + AI Exploitability Triage
                         </p>
                         <p className="text-xs lg:text-[13px] text-slate-300/90 max-w-2xl leading-relaxed">
-                          16ms offline-first AST/taint scanning paired with an optional Stage 2 AI Triage Judge that verifies surrounding code context to eliminate false positives before they hit your PRs.
+                          Built for fast-shipping 5–30 dev SaaS startups &amp; dev agencies: stop real bugs and leaked secrets pre-merge without Snyk/Semgrep noise, slow 4-min checks, or per-seat taxes.
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -567,8 +567,15 @@ ${f.fixed_code}
                           <Zap className="w-3.5 h-3.5 text-amber-400" /> 16ms Deterministic AST + Taint
                         </span>
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#07112B]/90 border border-violet-400/30 text-[11px] text-violet-200">
-                          <Sparkles className="w-3.5 h-3.5 text-violet-300" /> Verified 1-Click Fixes
+                          <Sparkles className="w-3.5 h-3.5 text-violet-300" /> SOC 2 CI Prep Shortcut
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => setActiveView("pricing")}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-[11px] text-emerald-200 font-medium transition-colors"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Free on Public Repos · Try 1 Private Repo in 60s
+                        </button>
                         <a
                           href="https://github.com/rajrajak99/kavach-ai"
                           target="_blank"
@@ -685,19 +692,28 @@ ${f.fixed_code}
                     </div>
                   </form>
 
-                  <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 overflow-x-auto">
-                    <span className="text-slate-400 shrink-0">Try instantly (no signup):</span>
-                    {["rajrajak99/kavach-ai", "tiangolo/fastapi", "pallets/flask", "expressjs/express"].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => handleScanRepo(preset)}
-                        disabled={isScanningRepo}
-                        className="px-2.5 py-1 rounded-lg bg-[#09122D] hover:bg-sky-500/20 text-slate-200 hover:text-sky-200 border border-sky-400/20 hover:border-sky-400/45 transition-colors shrink-0"
-                      >
-                        {preset}
-                      </button>
-                    ))}
+                  <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] font-mono text-slate-400 overflow-x-auto">
+                    <div className="flex items-center gap-1.5 overflow-x-auto">
+                      <span className="text-slate-400 shrink-0">Try instantly (no signup):</span>
+                      {["rajrajak99/kavach-ai", "tiangolo/fastapi", "pallets/flask", "expressjs/express"].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => handleScanRepo(preset)}
+                          disabled={isScanningRepo}
+                          className="px-2.5 py-1 rounded-lg bg-[#09122D] hover:bg-sky-500/20 text-slate-200 hover:text-sky-200 border border-sky-400/20 hover:border-sky-400/45 transition-colors shrink-0"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView("pricing")}
+                      className="text-[11px] font-sans font-semibold text-sky-300 hover:text-sky-200 transition-colors shrink-0"
+                    >
+                      Founding Team Trial: 14 days free on private repos (no call) &rarr;
+                    </button>
                   </div>
                 </div>
               </div>

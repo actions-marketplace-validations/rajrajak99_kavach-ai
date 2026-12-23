@@ -111,13 +111,13 @@ def test_gemini_triage_parses_verdicts_and_fenced_json(
 
     monkeypatch.setattr(ai_reasoner.requests, "post", fake_post)
     res = triage_finding(_sample_finding(), "import sqlite3\ncursor.execute(q)\n", "app/db.py")
-    assert "gemini-2.5-flash" in captured["url"]
+    assert "gemini-3.5-flash-lite" in captured["url"]
     assert captured["headers"]["x-goog-api-key"] == "test-gemini-key"
     assert res.verdict == expected_verdict
     assert res.confidence == pytest.approx(expected_conf)
     assert res.input_source == expected_source
     assert res.reason
-    assert res.provider_used == "gemini:gemini-2.5-flash"
+    assert res.provider_used == "gemini:gemini-3.5-flash-lite"
 
 
 def test_openai_and_ollama_backends_mocked(monkeypatch):
@@ -208,6 +208,61 @@ def test_timeout_http_error_and_malformed_json_fail_open(monkeypatch):
     assert r3.verdict == "UNVERIFIED"
 
 
+def test_gemini_http_error_surfaces_status_and_body_without_leaking_secret(monkeypatch, caplog):
+    import io
+    import urllib.error
+
+    _clear_ai_env(monkeypatch)
+    secret = "my-super-secret-gemini-token-9876"
+    aiza_secret = "AIzaSyDummyLeakTestKey1234567890"
+    monkeypatch.setenv("GEMINI_API_KEY", secret)
+
+    # 1. requests path: HTTP 404 with JSON error body containing secrets
+    def return_404(*args, **kwargs):
+        resp = MagicMock()
+        resp.status_code = 404
+        resp.text = json.dumps({
+            "error": {
+                "code": 404,
+                "status": "NOT_FOUND",
+                "message": f"Model not found for key {secret} / {aiza_secret}",
+            }
+        })
+        return resp
+
+    monkeypatch.setattr(ai_reasoner.requests, "post", return_404)
+    with caplog.at_level("WARNING", logger="core.ai_reasoner"):
+        res_404 = triage_finding(_sample_finding(), "x = 1\n", "app.py")
+    assert res_404.verdict == "UNVERIFIED"
+    assert "RuntimeError" in res_404.reason
+    assert "HTTP 404" in res_404.reason
+    assert "NOT_FOUND: Model not found" in res_404.reason
+    assert "[REDACTED]" in res_404.reason
+    assert secret not in res_404.reason
+    assert aiza_secret not in res_404.reason
+    assert secret not in caplog.text
+    assert aiza_secret not in caplog.text
+
+    # 2. urllib fallback path: HTTPError 403 redacts key
+    monkeypatch.setattr(ai_reasoner, "requests", None)
+
+    def raise_urllib_403(req, timeout=15):
+        err_body = json.dumps({
+            "error": {"status": "INVALID_ARGUMENT", "message": f"API key not valid: {secret}"}
+        }).encode("utf-8")
+        raise urllib.error.HTTPError(
+            req.full_url, 403, "Forbidden", hdrs=None, fp=io.BytesIO(err_body)
+        )
+
+    monkeypatch.setattr(ai_reasoner.urllib.request, "urlopen", raise_urllib_403)
+    res_403 = triage_finding(_sample_finding(), "x = 1\n", "app.py")
+    assert res_403.verdict == "UNVERIFIED"
+    assert "HTTP 403" in res_403.reason
+    assert "INVALID_ARGUMENT: API key not valid" in res_403.reason
+    assert secret not in res_403.reason
+    assert "[REDACTED]" in res_403.reason
+
+
 def test_cli_ai_triage_drops_high_confidence_fp_and_attaches_reason(monkeypatch, tmp_path, capsys):
     target = Path(tmp_path) / "vuln.py"
     target.write_text(
@@ -219,8 +274,8 @@ def test_cli_ai_triage_drops_high_confidence_fp_and_attaches_reason(monkeypatch,
 
     def fake_triage(finding, source_code, file_path="", timeout=15):
         if "user_id" in finding.problem_code:
-            return TriageResult("FALSE_POSITIVE", 0.92, "hardcoded", "Guarded upstream.", None, "gemini:gemini-2.5-flash")
-        return TriageResult("TRUE_POSITIVE", 0.95, "user_request", "Direct user param in SQL.", None, "gemini:gemini-2.5-flash")
+            return TriageResult("FALSE_POSITIVE", 0.92, "hardcoded", "Guarded upstream.", None, "gemini:gemini-3.5-flash-lite")
+        return TriageResult("TRUE_POSITIVE", 0.95, "user_request", "Direct user param in SQL.", None, "gemini:gemini-3.5-flash-lite")
 
     monkeypatch.setattr(cli, "triage_finding", fake_triage)
     rc = cli.scan_path(str(target), output_patch=None, as_json=True, ai_triage=True)
@@ -304,11 +359,12 @@ def test_daily_radar_ai_triage_filters_fp_and_hardening_and_renders_verdict(monk
 
     def fake_judge(finding, source_code, file_path=""):
         if "fp.py" in file_path:
-            return TriageResult("FALSE_POSITIVE", 0.9, "hardcoded", "Allowlist protected.", None, "gemini:gemini-2.5-flash")
+            return TriageResult("FALSE_POSITIVE", 0.9, "hardcoded", "Allowlist protected.", None, "gemini:gemini-3.5-flash-lite")
         if "cfg.py" in file_path:
-            return TriageResult("HARDENING_ONLY", 0.85, "operator_config", "Operator env URL only.", None, "gemini:gemini-2.5-flash")
-        return TriageResult("TRUE_POSITIVE", 0.95, "user_request", "oid flows from HTTP query directly into SQL.", None, "gemini:gemini-2.5-flash")
+            return TriageResult("HARDENING_ONLY", 0.85, "operator_config", "Operator env URL only.", None, "gemini:gemini-3.5-flash-lite")
+        return TriageResult("TRUE_POSITIVE", 0.95, "user_request", "oid flows from HTTP query directly into SQL.", None, "gemini:gemini-3.5-flash-lite")
 
+    monkeypatch.setattr(daily_radar.time, "sleep", lambda _s: None)
     triaged = daily_radar.apply_ai_triage_to_hits(hits, triage_fn=fake_judge)
     assert [h["repo"]["full_name"] for h in triaged] == ["acme/real-vuln"]
     report = daily_radar.build_report(triaged, scanned_count=3, top_k=6)
@@ -330,3 +386,71 @@ def test_daily_radar_ai_triage_filters_fp_and_hardening_and_renders_verdict(monk
     assert "acme/fp-repo" not in md
     assert "acme/real-vuln" in md
     assert "AI Triage:" in md
+
+
+def test_daily_radar_ai_triage_paces_gemini_and_retries_429_503(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(daily_radar.time, "sleep", sleeps.append)
+
+    calls = {"a.py": 0, "b.py": 0, "c.py": 0, "d.py": 0}
+    hits = [
+        {
+            "repo": {"full_name": "acme/retry-demo"},
+            "findings": [
+                {"file": "a.py", "line": 1, "snippet": "q1"},
+                {"file": "b.py", "line": 2, "snippet": "q2"},
+                {"file": "c.py", "line": 3, "snippet": "q3"},
+                {"file": "d.py", "line": 4, "snippet": "q4"},
+            ],
+        }
+    ]
+
+    def scripted_judge(finding, source_code, file_path=""):
+        calls[file_path] += 1
+        n = calls[file_path]
+        if file_path == "a.py":
+            if n == 1:
+                return TriageResult("UNVERIFIED", 0.0, "unknown", "AI triage failed open (RuntimeError: HTTP 429: RESOURCE_EXHAUSTED); preserving Stage 1 finding.", None, "gemini:gemini-3.5-flash-lite")
+            if n == 2:
+                return TriageResult("UNVERIFIED", 0.0, "unknown", "AI triage failed open (RuntimeError: HTTP 503: UNAVAILABLE); preserving Stage 1 finding.", None, "gemini:gemini-3.5-flash-lite")
+            return TriageResult("TRUE_POSITIVE", 0.94, "user_request", "Recovered after retry.", None, "gemini:gemini-3.5-flash-lite")
+        if file_path == "b.py":
+            return TriageResult("UNVERIFIED", 0.0, "unknown", "AI triage failed open (RuntimeError: HTTP 429: quota exceeded); preserving Stage 1 finding.", None, "gemini:gemini-3.5-flash-lite")
+        if file_path == "c.py":
+            return TriageResult("UNVERIFIED", 0.0, "unknown", "AI triage failed open (RuntimeError: HTTP 404: NOT_FOUND); preserving Stage 1 finding.", None, "openai:gpt-4o-mini")
+        return TriageResult("TRUE_POSITIVE", 0.9, "user_request", "Non-paced follow-up after non-Gemini.", None, "gemini:gemini-3.5-flash-lite")
+
+    out = daily_radar.apply_ai_triage_to_hits(hits, triage_fn=scripted_judge)
+    findings = {f["file"]: f["ai_triage"] for f in out[0]["findings"]}
+
+    assert calls == {"a.py": 3, "b.py": 3, "c.py": 1, "d.py": 1}
+    assert findings["a.py"]["verdict"] == "TRUE_POSITIVE"
+    assert findings["b.py"]["verdict"] == "UNVERIFIED"
+    assert findings["c.py"]["verdict"] == "UNVERIFIED"
+    assert findings["d.py"]["verdict"] == "TRUE_POSITIVE"
+    # a.py: 10s, 20s backoff; pacing 4.5s before b.py; b.py: 10s, 20s backoff; pacing 4.5s before c.py; no pacing before d.py (after openai)
+    assert sleeps == [10.0, 20.0, 4.5, 10.0, 20.0, 4.5]
+
+    # verified_only=True keeps strictly TRUE_POSITIVE findings and records dropped counts
+    calls.update({"a.py": 0, "b.py": 0, "c.py": 0, "d.py": 0})
+    stats = {}
+    verified = daily_radar.apply_ai_triage_to_hits(
+        hits, triage_fn=scripted_judge, sleep_fn=lambda _s: None, verified_only=True, stats_out=stats
+    )
+    assert [f["file"] for f in verified[0]["findings"]] == ["a.py", "d.py"]
+    assert all(f["ai_triage"]["verdict"] == "TRUE_POSITIVE" for f in verified[0]["findings"])
+    assert stats == {"dropped_fp_or_hardening": 0, "dropped_unverified": 2, "kept_true_positive": 2}
+
+
+def test_triage_prompt_classifies_sanitized_local_os_metadata_as_hardening():
+    prompt = ai_reasoner._build_triage_prompt(
+        _sample_finding(line=10, cwe="CWE-78", snippet='subprocess.run(f"ip {iface}", shell=True)'),
+        "iface = sanitize_shell_chars(ifconfig_out)",
+        "net/info.py",
+    )
+    assert "trusted local OS/system command output" in prompt
+    assert "ifconfig" in prompt
+    assert "shell metacharacters" in prompt
+    assert "quotes, `$`, backticks, backslashes, newlines" in prompt
+    assert "HARDENING_ONLY" in prompt
+    assert "TRUE_POSITIVE" in prompt

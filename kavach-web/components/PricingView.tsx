@@ -60,15 +60,15 @@ export default function PricingView() {
       sub: isAnnual
         ? "$390 billed annually (2 months free) • Flat per org, unlimited seats"
         : "Flat per org, unlimited seats — no per-seat tax",
-      badge: "Most Popular",
-      savingsNote: "Save 80%+ vs. per-seat SAST tools",
+      badge: "Most Popular · Founding Offer",
+      savingsNote: "First 5 teams: 14-day free private-repo trial · Save 80%+ vs. per-seat SAST",
       features: [
         "Unlimited private repositories via GitHub App PR Gate",
         "Stage 2 AI Exploitability Triage (filters false positives automatically)",
         "1-Click Verified Auto-Fix PRs (--heal with test verification)",
         "GitHub Check Runs, PR inline suggestions & Slack/team alerts",
       ],
-      buttonText: "Upgrade Team / Startup",
+      buttonText: "Start 14-Day Free Trial",
       checkoutUrl: CHECKOUT_URLS.team,
       featured: true,
       accent: "violet",
@@ -135,6 +135,31 @@ export default function PricingView() {
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Founding Team Offer Callout */}
+      <div className="rounded-2xl cyber-violet-card border-sky-400/40 px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-2 text-[10.5px] font-mono font-bold uppercase tracking-wider text-amber-300">
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>Founding Team Offer · First 5 Teams</span>
+          </div>
+          <p className="text-sm font-bold text-white">
+            Free on Public Repos · Try on 1 Private Repo in 60s (14-Day Free Trial, No Sales Call)
+          </p>
+          <p className="text-[11.5px] text-slate-300/90">
+            Built for 5–30 dev SaaS / AI startups &amp; dev agencies shipping multiple client repos. Lock in <span className="font-mono text-sky-300 font-semibold">$39/mo flat per org</span> with unlimited seats.
+          </p>
+        </div>
+        <a
+          href={CHECKOUT_URLS.team || buildPlanEmail("Founding Team Trial (14-day free private repo)", "$39", "/ month", true)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="px-4 py-2.5 rounded-xl kavach-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+        >
+          <span>Claim Founding Slot</span>
+          <ExternalLink className="w-3.5 h-3.5 opacity-85" />
+        </a>
       </div>
 
       {/* 3 Flat-Org Cards Grid */}
@@ -249,6 +274,28 @@ export default function PricingView() {
             )}
           </div>
         ))}
+      </div>
+
+      {/* Target Buyer Segments Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="rounded-2xl cyber-panel p-5 space-y-2">
+          <div className="text-[10.5px] font-mono uppercase tracking-wider text-sky-300 font-semibold">
+            Built For · 5–30 Dev SaaS &amp; AI Startups
+          </div>
+          <h3 className="text-sm font-bold text-white">Ship Fast Without a Dedicated AppSec Hire</h3>
+          <p className="text-xs text-slate-300/90 leading-relaxed">
+            Catch exploitable SQLi, SSRF, auth bypasses, and leaked API keys before merge—with a sub-second CI security gate that also checks off SOC 2 prep when enterprise buyers ask.
+          </p>
+        </div>
+        <div className="rounded-2xl cyber-panel p-5 space-y-2">
+          <div className="text-[10.5px] font-mono uppercase tracking-wider text-indigo-300 font-semibold">
+            Built For · Dev Agencies &amp; Outsourcing Studios
+          </div>
+          <h3 className="text-sm font-bold text-white">Unlimited Seats &amp; Repos on One Flat Org Bill</h3>
+          <p className="text-xs text-slate-300/90 leading-relaxed">
+            Shipping 5–10 client codebases every month? Per-seat scanners punish every contractor you add. One flat org plan covers your whole studio and produces clean audit reports for clients.
+          </p>
+        </div>
       </div>
 
       {/* ROI Table */}

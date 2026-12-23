@@ -152,7 +152,46 @@ _FREE_PERSONAL_EMAIL_DOMAINS = {
     "users.noreply.github.com",
     "noreply.github.com",
 }
-_ORG_WEBSITE_BOOST = 25.0
+_GENERIC_EMAIL_LOCAL_PARTS = frozenset({
+    "info",
+    "support",
+    "contact",
+    "github",
+    "jobs",
+    "careers",
+    "hr",
+    "hello",
+    "hi",
+    "sales",
+    "admin",
+    "team",
+    "opensource",
+    "press",
+    "media",
+    "legal",
+    "billing",
+    "office",
+})
+_GENERIC_EMAIL_SUBSTRINGS = (
+    "noreply",
+    "no-reply",
+    "users.noreply.github.com",
+)
+_ACADEMIC_EMAIL_SUFFIXES = (
+    ".edu",
+    ".edu.cn",
+    ".ac.uk",
+    ".ac.in",
+    ".edu.au",
+)
+_FOUNDER_BIO_RE = re.compile(
+    r"\b(?:co-founder|founder|ceo|cto|creator|building)\b",
+    re.IGNORECASE,
+)
+_MAINTAINER_BIO_RE = re.compile(
+    r"\b(?:maintainer|author)\b",
+    re.IGNORECASE,
+)
 _BUSINESS_EMAIL_BOOST = 30.0
 _USER_AGENT = "Kavach-AI-Radar/1.6.1"
 _INTERNAL_TOOL_PREFIXES = (
@@ -652,6 +691,38 @@ def scan_repo_tarball(
     return candidates
 
 
+def is_generic_email(email: str) -> bool:
+    """Returns True for role-based, generic, hiring, or noreply email addresses."""
+    cleaned = (email or "").strip().lower().rstrip(".")
+    if not cleaned or "@" not in cleaned:
+        return False
+    if any(token in cleaned for token in _GENERIC_EMAIL_SUBSTRINGS):
+        return True
+    local_part = cleaned.split("@", 1)[0]
+    base_local = local_part.split("+", 1)[0]
+    if local_part in _GENERIC_EMAIL_LOCAL_PARTS or base_local in _GENERIC_EMAIL_LOCAL_PARTS:
+        return True
+    return False
+
+
+def _is_jobs_email(email: str) -> bool:
+    """Returns True for hiring/jobs mailboxes that must never be used for outreach."""
+    cleaned = (email or "").strip().lower().rstrip(".")
+    if not cleaned or "@" not in cleaned:
+        return False
+    local_part = cleaned.split("@", 1)[0]
+    return local_part == "jobs" or local_part.split("+", 1)[0] == "jobs"
+
+
+def is_academic_email(email: str) -> bool:
+    """Returns True for academic/university email domains (.edu, .edu.cn, .ac.uk, .ac.in, .edu.au)."""
+    cleaned = (email or "").strip().lower().rstrip(".")
+    if not cleaned or "@" not in cleaned:
+        return False
+    domain = cleaned.split("@", 1)[-1]
+    return any(domain.endswith(suffix) or domain == suffix.lstrip(".") for suffix in _ACADEMIC_EMAIL_SUFFIXES)
+
+
 def is_business_domain_email(email: str) -> bool:
     """Returns True if email uses a valid custom business domain (not free/personal)."""
     cleaned = (email or "").strip().lower().rstrip(".")
@@ -665,6 +736,226 @@ def is_business_domain_email(email: str) -> bool:
     return True
 
 
+def _is_bot_contributor(contrib: Dict[str, Any]) -> bool:
+    if not isinstance(contrib, dict):
+        return True
+    login = str(contrib.get("login") or "").strip().lower()
+    if not login:
+        return True
+    if str(contrib.get("type") or "").strip().lower() == "bot":
+        return True
+    if login.endswith("[bot]"):
+        return True
+    if login == "cursoragent":
+        return True
+    return False
+
+
+def resolve_founder_contact(
+    owner: str,
+    repo: str,
+    org_email: str = "",
+    *,
+    token: str = "",
+    security_emails: Optional[List[str]] = None,
+    prefers_private_advisory: bool = False,
+    security_md_found: bool = False,
+    owner_name: str = "",
+) -> Dict[str, Any]:
+    """
+    Resolves the best direct founder/maintainer contact from top GitHub contributors.
+    Strictly skips bots and jobs@ addresses, and preserves SECURITY.md disclosure precedence.
+    """
+    headers = _github_headers(token)
+    owner_clean = (owner or "").strip()
+    repo_clean = (repo or "").strip()
+    if "/" in repo_clean:
+        repo_clean = repo_clean.split("/", 1)[1]
+
+    safe_sec_emails = [
+        e for e in _extract_valid_emails(" ".join(security_emails or []))
+        if not _is_jobs_email(e)
+    ]
+    valid_org_emails = [
+        e for e in _extract_valid_emails(org_email or "")
+        if not _is_jobs_email(e)
+    ]
+    safe_org_email = valid_org_emails[0] if valid_org_emails else ""
+
+    ranked_candidates: List[Tuple[Tuple[int, int, int, int], Dict[str, Any]]] = []
+    if owner_clean and repo_clean:
+        try:
+            c_resp = _github_get_with_backoff(
+                f"https://api.github.com/repos/{owner_clean}/{repo_clean}/contributors?per_page=5",
+                headers=headers,
+                timeout=10,
+                max_retries=2,
+            )
+            contributors = c_resp.json() if (c_resp is not None and c_resp.ok) else []
+        except Exception:
+            contributors = []
+
+        if isinstance(contributors, list):
+            for contrib in contributors:
+                if _is_bot_contributor(contrib):
+                    continue
+                login = str(contrib.get("login") or "").strip()
+                contributions = int(contrib.get("contributions") or 0)
+                udata: Dict[str, Any] = {}
+                try:
+                    u_resp = _github_get_with_backoff(
+                        f"https://api.github.com/users/{login}",
+                        headers=headers,
+                        timeout=10,
+                        max_retries=2,
+                    )
+                    if u_resp is not None and u_resp.ok:
+                        raw_u = u_resp.json()
+                        if isinstance(raw_u, dict):
+                            udata = raw_u
+                except Exception:
+                    udata = {}
+
+                name = str(udata.get("name") or "").strip()
+                raw_email = str(udata.get("email") or "").strip()
+                valid_c_emails = [
+                    e for e in _extract_valid_emails(raw_email)
+                    if not _is_jobs_email(e)
+                ]
+                direct_email = next((e for e in valid_c_emails if not is_generic_email(e)), "")
+                twitter = str(udata.get("twitter_username") or "").strip().lstrip("@")
+                blog = str(udata.get("blog") or "").strip()
+                bio = str(udata.get("bio") or "").strip()
+
+                is_founder_bio = bool(_FOUNDER_BIO_RE.search(bio))
+                is_maintainer_bio = bool(_MAINTAINER_BIO_RE.search(bio))
+                bio_rank = 2 if is_founder_bio else (1 if is_maintainer_bio else 0)
+                presence_rank = int(bool(twitter)) + int(bool(blog))
+                rank_key = (
+                    1 if direct_email else 0,
+                    bio_rank,
+                    presence_rank,
+                    contributions,
+                )
+                ranked_candidates.append((
+                    rank_key,
+                    {
+                        "login": login,
+                        "name": name,
+                        "email": direct_email,
+                        "twitter": twitter,
+                        "blog": blog,
+                        "bio": bio,
+                        "is_founder_bio": is_founder_bio,
+                        "is_maintainer_bio": is_maintainer_bio,
+                        "contributions": contributions,
+                    },
+                ))
+
+    ranked_candidates.sort(key=lambda pair: pair[0], reverse=True)
+    best = ranked_candidates[0][1] if ranked_candidates else None
+
+    target_email = ""
+    target_type = "org_generic"
+    target_name = (owner_name or owner_clean).strip()
+    github_login = ""
+    twitter = ""
+    blog = ""
+
+    if best is not None:
+        github_login = best["login"]
+        target_name = best["name"] or best["login"] or target_name
+        twitter = best["twitter"]
+        blog = best["blog"]
+        if best["email"]:
+            target_email = best["email"]
+            target_type = "founder_direct" if best["is_founder_bio"] else "maintainer_direct"
+
+    if not target_email:
+        if safe_org_email and not is_generic_email(safe_org_email):
+            target_email = safe_org_email
+            target_type = "org_direct"
+        elif safe_org_email:
+            target_email = safe_org_email
+            target_type = "org_generic"
+        else:
+            target_email = ""
+            target_type = "org_generic"
+
+    if prefers_private_advisory:
+        recommended_channel = "security_advisory"
+    elif security_md_found and safe_sec_emails:
+        recommended_channel = "security_md_email"
+    elif target_type in ("founder_direct", "maintainer_direct") and target_email:
+        recommended_channel = "direct_founder_email"
+    elif target_type == "org_direct" and target_email:
+        recommended_channel = "direct_org_email"
+    else:
+        recommended_channel = "direct_pr"
+
+    return {
+        "target_email": target_email,
+        "target_type": target_type,
+        "target_name": target_name,
+        "github_login": github_login,
+        "twitter": twitter,
+        "blog": blog,
+        "recommended_channel": recommended_channel,
+    }
+
+
+def compute_b2b_startup_boost(
+    stars: int,
+    contact: Optional[Dict[str, Any]],
+    has_website: bool,
+) -> float:
+    """Computes B2B startup sweet-spot boost/penalties from stars, contact type, domain, and website."""
+    boost = 0.0
+    stars_val = int(stars or 0)
+    if 100 <= stars_val <= 5000:
+        boost += 40.0
+    elif (50 <= stars_val < 100) or (5001 <= stars_val <= 15000):
+        boost += 15.0
+    elif stars_val > 15000:
+        boost -= 25.0
+
+    contact_dict = contact or {}
+    target_type = str(contact_dict.get("target_type") or "").strip().lower()
+    target_email = str(contact_dict.get("target_email") or "").strip()
+
+    if target_type == "founder_direct":
+        boost += 45.0
+    elif target_type == "maintainer_direct":
+        boost += 30.0
+    elif target_type == "org_generic":
+        boost -= 20.0
+
+    if target_email and is_academic_email(target_email):
+        boost -= 30.0
+
+    if has_website:
+        boost += 10.0
+
+    return boost
+
+
+def _derive_contact_for_scoring(meta: Dict[str, Any]) -> Dict[str, Any]:
+    """Returns founder_contact dict, or synthesizes a minimal fallback for legacy metadata."""
+    founder = meta.get("founder_contact")
+    if isinstance(founder, dict) and founder.get("target_type"):
+        return founder
+    rec_to = str(meta.get("recommended_to") or "").strip()
+    owner_email = str(meta.get("owner_email") or "").strip()
+    email = ""
+    if rec_to and _EMAIL_RE.fullmatch(rec_to) and not _is_jobs_email(rec_to):
+        email = rec_to
+    elif owner_email and _EMAIL_RE.fullmatch(owner_email) and not _is_jobs_email(owner_email):
+        email = owner_email
+    if email and not is_generic_email(email):
+        return {"target_email": email, "target_type": "org_direct"}
+    return {"target_email": email, "target_type": "org_generic"}
+
+
 def _compute_commercial_boost(item: Dict[str, Any]) -> Tuple[float, bool, bool, bool]:
     """Returns (boost_points, is_org, has_website, has_business_email)."""
     repo = item.get("repo") or {}
@@ -676,6 +967,7 @@ def _compute_commercial_boost(item: Dict[str, Any]) -> Tuple[float, bool, bool, 
     website = str(meta.get("website_url") or repo.get("homepage") or "").strip()
     has_website = bool(meta.get("has_website")) or bool(website)
 
+    contact = _derive_contact_for_scoring(meta)
     candidate_emails: List[str] = []
     for key in ("business_emails", "security_emails"):
         val = meta.get(key)
@@ -685,15 +977,21 @@ def _compute_commercial_boost(item: Dict[str, Any]) -> Tuple[float, bool, bool, 
         val = meta.get(key)
         if isinstance(val, str) and "@" in val:
             candidate_emails.append(val)
+    if contact.get("target_email"):
+        candidate_emails.append(str(contact["target_email"]))
 
     has_business_email = bool(meta.get("has_business_email")) or any(
-        is_business_domain_email(e) for e in candidate_emails
+        is_business_domain_email(e) and not is_generic_email(e) and not is_academic_email(e)
+        for e in candidate_emails
+    )
+    has_direct_business_email = any(
+        is_business_domain_email(e) and not is_generic_email(e) and not is_academic_email(e) and not _is_jobs_email(e)
+        for e in candidate_emails
     )
 
-    boost = 0.0
-    if is_org and has_website:
-        boost += _ORG_WEBSITE_BOOST
-    if has_business_email:
+    stars = int(repo.get("stargazers_count") or 0)
+    boost = compute_b2b_startup_boost(stars, contact, has_website)
+    if has_direct_business_email:
         boost += _BUSINESS_EMAIL_BOOST
     return boost, is_org, has_website, has_business_email
 
@@ -806,13 +1104,109 @@ def _meta_prefers_advisory_only(meta: Dict[str, Any]) -> bool:
     return any(sig in note for sig in _ADVISORY_ONLY_SIGNALS)
 
 
+def _resolve_channel_key(meta: Dict[str, Any]) -> str:
+    if _meta_prefers_advisory_only(meta):
+        return "security_advisory"
+    if meta.get("security_md_found") and meta.get("security_emails"):
+        return "security_md_email"
+    explicit = str(meta.get("recommended_channel") or "").strip().lower()
+    if explicit:
+        return explicit
+    founder = meta.get("founder_contact") or {}
+    founder_channel = str(founder.get("recommended_channel") or "").strip().lower()
+    if founder_channel:
+        return founder_channel
+    target_type = str(founder.get("target_type") or "").strip().lower()
+    target_email = str(founder.get("target_email") or "").strip()
+    if (
+        target_type in ("founder_direct", "maintainer_direct")
+        and target_email
+        and not is_generic_email(target_email)
+        and not _is_jobs_email(target_email)
+    ):
+        return "direct_founder_email"
+    if target_type == "org_generic":
+        return "direct_pr"
+    rec_to = str(meta.get("recommended_to") or "").strip()
+    if rec_to and _EMAIL_RE.fullmatch(rec_to) and not _is_jobs_email(rec_to):
+        return "direct_pr" if is_generic_email(rec_to) else "direct_org_email"
+    return "direct_pr"
+
+
+def _format_recommended_channel(channel_key: str) -> str:
+    mapping = {
+        "direct_founder_email": "Direct Founder Email",
+        "direct_org_email": "Direct Org Email",
+        "direct_pr": "Direct GitHub PR",
+        "security_advisory": "GitHub Security Advisory / SECURITY.md",
+        "security_md_email": "GitHub Security Advisory / SECURITY.md",
+    }
+    return mapping.get(channel_key, "Direct GitHub PR")
+
+
+def _format_founder_contact_line(meta: Dict[str, Any]) -> str:
+    founder = meta.get("founder_contact") or {}
+    if not founder:
+        owner_name = str(meta.get("owner_name") or "Unknown").strip()
+        owner_email = str(meta.get("owner_email") or "").strip()
+        if owner_email and not is_generic_email(owner_email) and not _is_jobs_email(owner_email):
+            return f"{owner_name} · `{owner_email}`"
+        return owner_name
+
+    parts: List[str] = []
+    name = str(founder.get("target_name") or meta.get("owner_name") or "").strip()
+    login = str(founder.get("github_login") or "").strip()
+    if name and login and name.lower() != login.lower():
+        parts.append(f"{name} (`@{login}`)")
+    elif login:
+        parts.append(f"`@{login}`")
+    elif name:
+        parts.append(name)
+
+    target_email = str(founder.get("target_email") or "").strip()
+    target_type = str(founder.get("target_type") or "").strip().lower()
+    if target_email and not _is_jobs_email(target_email) and not is_generic_email(target_email):
+        parts.append(f"`{target_email}` (`{target_type}`)")
+    elif target_email and not _is_jobs_email(target_email):
+        parts.append(f"no direct email (generic inbox: `{target_email}`)")
+
+    twitter = str(founder.get("twitter") or "").strip().lstrip("@")
+    if twitter and re.fullmatch(r"[A-Za-z0-9_]{1,30}", twitter):
+        parts.append(f"X: [@{twitter}](https://x.com/{twitter})")
+
+    blog = str(founder.get("blog") or "").strip()
+    if blog:
+        blog_url = blog
+        if not re.match(r"^https?://", blog_url, re.IGNORECASE):
+            if ":" not in blog_url and "." in blog_url:
+                blog_url = f"https://{blog_url}"
+            else:
+                blog_url = ""
+        if blog_url:
+            parts.append(f"Blog: [{blog}]({blog_url})")
+
+    return " · ".join(parts) if parts else "None resolved"
+
+
+def _extract_first_name(full_name: str, fallback: str) -> str:
+    cleaned = (full_name or "").strip()
+    if not cleaned:
+        return fallback
+    first = cleaned.split()[0].strip(",.:;()[]")
+    return first or fallback
+
+
 def _build_outreach_action_link(full_name: str, meta: Dict[str, Any], email_draft: Dict[str, str]) -> str:
-    """Builds a 1-tap mailto: Markdown link or GitHub Advisory fallback link."""
+    """Builds a 1-tap mailto: Markdown link, Direct PR link, or GitHub Advisory fallback link."""
     advisory_url = f"https://github.com/{full_name}/security/advisories/new"
+    repo_url = f"https://github.com/{full_name}"
     if _meta_prefers_advisory_only(meta):
         return f"[Open GitHub Security Advisory]({advisory_url})"
+    channel = _resolve_channel_key(meta)
+    if channel == "direct_pr":
+        return f"[Open Direct GitHub PR]({repo_url})"
     to_addr = str(email_draft.get("to") or "").strip()
-    if not to_addr or not _EMAIL_RE.fullmatch(to_addr):
+    if not to_addr or not _EMAIL_RE.fullmatch(to_addr) or _is_jobs_email(to_addr):
         return f"[Open GitHub Security Advisory]({advisory_url})"
     encoded_subject = quote(str(email_draft.get("subject") or ""), safe="")
     encoded_body = quote(str(email_draft.get("body") or ""), safe="")
@@ -826,7 +1220,7 @@ def fetch_repo_outreach_meta(
     token: str = "",
     repo: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Queries GitHub API for SECURITY.md, owner profile email, and B2B/commercial signals."""
+    """Queries GitHub API for SECURITY.md, founder/contributor contacts, owner profile, and B2B signals."""
     headers = _github_headers(token)
     security_md_found = False
     security_md_url = ""
@@ -847,7 +1241,7 @@ def fetch_repo_outreach_meta(
                 text = _decode_github_content_text(data)
                 security_md_found = True
                 security_md_url = str(data.get("html_url") or f"https://github.com/{full_name}/blob/HEAD/{sec_path}")
-                security_emails = _extract_valid_emails(text)
+                security_emails = [e for e in _extract_valid_emails(text) if not _is_jobs_email(e)]
                 private_reporting_note = _extract_private_reporting_note(text)
                 prefers_private_advisory = _security_md_prefers_advisory_only(text)
                 break
@@ -855,15 +1249,17 @@ def fetch_repo_outreach_meta(
             continue
 
     repo_dict = repo or {}
-    owner_name = owner_login or full_name.split("/", 1)[0]
+    owner_login_clean = (owner_login or full_name.split("/", 1)[0]).strip()
+    repo_name = full_name.split("/", 1)[1] if "/" in full_name else full_name
+    owner_name = owner_login_clean
     owner_email = ""
     owner_type = str((repo_dict.get("owner") or {}).get("type") or "").strip()
     website_url = str(repo_dict.get("homepage") or "").strip()
-    owner_profile_url = f"https://github.com/{owner_name}" if owner_name else ""
-    if owner_name:
+    owner_profile_url = f"https://github.com/{owner_login_clean}" if owner_login_clean else ""
+    if owner_login_clean:
         try:
             uresp = _github_get_with_backoff(
-                f"https://api.github.com/users/{owner_name}",
+                f"https://api.github.com/users/{owner_login_clean}",
                 headers=headers,
                 timeout=10,
                 max_retries=2,
@@ -871,7 +1267,7 @@ def fetch_repo_outreach_meta(
             if uresp is not None and uresp.ok:
                 udata = uresp.json()
                 raw_email = str(udata.get("email") or "").strip()
-                valid_owner = _extract_valid_emails(raw_email)
+                valid_owner = [e for e in _extract_valid_emails(raw_email) if not _is_jobs_email(e)]
                 if valid_owner:
                     owner_email = valid_owner[0]
                 if udata.get("name"):
@@ -886,19 +1282,41 @@ def fetch_repo_outreach_meta(
         except Exception:
             pass
 
-    all_emails = security_emails + ([owner_email] if owner_email and owner_email not in security_emails else [])
-    business_emails = [e for e in all_emails if is_business_domain_email(e)]
+    founder_contact = resolve_founder_contact(
+        owner_login_clean,
+        repo_name,
+        org_email=owner_email,
+        token=token,
+        security_emails=security_emails,
+        prefers_private_advisory=prefers_private_advisory,
+        security_md_found=security_md_found,
+        owner_name=owner_name,
+    )
+
+    all_emails: List[str] = []
+    for e in list(security_emails) + ([founder_contact["target_email"]] if founder_contact.get("target_email") else []) + ([owner_email] if owner_email else []):
+        if e and not _is_jobs_email(e) and e not in all_emails:
+            all_emails.append(e)
+    business_emails = [
+        e for e in all_emails
+        if is_business_domain_email(e) and not is_generic_email(e) and not is_academic_email(e)
+    ]
     is_organization = owner_type.lower() == "organization"
     has_website = bool(website_url)
     has_business_email = bool(business_emails)
 
-    preferred_email = business_emails[0] if business_emails else (security_emails[0] if security_emails else owner_email)
-    if preferred_email:
-        recommended_to = preferred_email
+    recommended_channel = str(founder_contact.get("recommended_channel") or "direct_pr")
+    target_email = str(founder_contact.get("target_email") or "").strip()
+    if security_md_found and security_emails:
+        recommended_to = security_emails[0]
+    elif prefers_private_advisory:
+        recommended_to = f"Private Security Reporting ({security_md_url or f'https://github.com/{full_name}/security/advisories/new'})"
+    elif recommended_channel in ("direct_founder_email", "direct_org_email") and target_email and not _is_jobs_email(target_email):
+        recommended_to = target_email
     elif security_md_found:
         recommended_to = f"Private Security Reporting ({security_md_url})"
     else:
-        recommended_to = f"GitHub Private Reporting / Issue (https://github.com/{full_name}/security/advisories/new)"
+        recommended_to = f"Direct GitHub PR (https://github.com/{full_name})"
 
     return {
         "security_md_found": security_md_found,
@@ -915,6 +1333,8 @@ def fetch_repo_outreach_meta(
         "business_emails": business_emails,
         "has_business_email": has_business_email,
         "owner_profile_url": owner_profile_url,
+        "founder_contact": founder_contact,
+        "recommended_channel": recommended_channel,
         "recommended_to": recommended_to,
     }
 
@@ -931,6 +1351,15 @@ def _build_pr_and_email_drafts(item: Dict[str, Any]) -> Tuple[str, str, Dict[str
     category = primary["category"]
     meta = item.get("outreach_meta") or {}
     owner_label = meta.get("owner_name") or full_name.split("/", 1)[0]
+    founder = meta.get("founder_contact") or {}
+    target_type = str(founder.get("target_type") or "").strip().lower()
+    if target_type in ("founder_direct", "maintainer_direct") and (founder.get("target_name") or founder.get("github_login")):
+        greeting_name = _extract_first_name(
+            str(founder.get("target_name") or ""),
+            str(founder.get("github_login") or owner_label),
+        )
+    else:
+        greeting_name = owner_label
 
     stem = Path(file_path).stem or "core"
     pr_title = f"security({stem}): remediate {cwe} in {Path(file_path).name}"
@@ -950,17 +1379,12 @@ def _build_pr_and_email_drafts(item: Dict[str, Any]) -> Tuple[str, str, Dict[str
         if meta.get("security_md_found")
         else "I'd be happy to open a minimal, tested PR or share details privately if you prefer."
     )
-    pilot_line = (
-        "If your team also wants an automated pre-merge security gate on private repos and PRs, "
-        "happy to set up a quick Kavach AI pilot (https://kavach-security.vercel.app)."
-    )
     body = (
-        f"Hi {owner_label},\n\n"
+        f"Hi {greeting_name},\n\n"
         f"I ran a local static AST/taint scan on {full_name} and wanted to flag a potential {cwe} "
         f"({category}) pattern at {file_path}:L{line_no} ({primary['url']}).\n\n"
         f"Flagged line:\n  {primary['snippet']}\n\n"
         f"{disclosure_line}\n\n"
-        f"{pilot_line}\n\n"
         f"Best,\nRaja Rajak (Kavach AI — https://github.com/rajrajak99/kavach-ai)"
     )
     email_draft = {
@@ -971,27 +1395,68 @@ def _build_pr_and_email_drafts(item: Dict[str, Any]) -> Tuple[str, str, Dict[str
     return pr_title, pr_summary, email_draft
 
 
+_RETRYABLE_TRIAGE_STATUS_RE = re.compile(r"\bHTTP\s+(?:429|503)\b")
+
+
+def _is_retryable_triage_result(tr: Any) -> bool:
+    verdict = str(getattr(tr, "verdict", "") or "").upper()
+    if verdict != "UNVERIFIED":
+        return False
+    reason = str(getattr(tr, "reason", "") or "")
+    return bool(_RETRYABLE_TRIAGE_STATUS_RE.search(reason))
+
+
 def apply_ai_triage_to_hits(
     hits: List[Dict[str, Any]],
     min_drop_confidence: float = 0.75,
     triage_fn: Optional[Callable[..., Any]] = None,
+    pacing_seconds: float = 4.5,
+    max_retries: int = 2,
+    retry_base_seconds: float = 10.0,
+    sleep_fn: Optional[Callable[[float], None]] = None,
+    verified_only: bool = False,
+    stats_out: Optional[Dict[str, int]] = None,
 ) -> List[Dict[str, Any]]:
     """
     Runs Stage 2 AI triage judge ONLY on shortlisted Daily Radar candidates.
-    Drops findings classified as FALSE_POSITIVE or HARDENING_ONLY with
-    confidence >= min_drop_confidence, and attaches verdict metadata to survivors.
+    Paces consecutive Gemini calls (~13 RPM) and retries transient HTTP 429/503
+    failures with exponential backoff. Drops findings classified as
+    FALSE_POSITIVE or HARDENING_ONLY with confidence >= min_drop_confidence.
+    When verified_only=True, keeps strictly TRUE_POSITIVE verdicts.
     """
     judge = triage_fn or triage_finding
+    sleeper = (lambda sec: sleep_fn(sec)) if sleep_fn is not None else time.sleep
     verified_hits: List[Dict[str, Any]] = []
+    last_was_gemini = False
+    counts = {"dropped_fp_or_hardening": 0, "dropped_unverified": 0, "kept_true_positive": 0}
+
     for item in hits:
         kept_findings: List[Dict[str, Any]] = []
         for f in item.get("findings") or []:
+            if last_was_gemini and pacing_seconds > 0:
+                sleeper(pacing_seconds)
             src_ctx = str(f.get("triage_context") or f.get("context") or f.get("snippet") or "")
-            tr = judge(f, src_ctx, str(f.get("file") or ""))
+            file_path = str(f.get("file") or "")
+            attempt = 0
+            while True:
+                tr = judge(f, src_ctx, file_path)
+                if attempt >= max_retries or not _is_retryable_triage_result(tr):
+                    break
+                sleeper(retry_base_seconds * (2 ** attempt))
+                attempt += 1
+
+            provider_used = str(getattr(tr, "provider_used", "offline") or "offline")
+            last_was_gemini = provider_used.lower().startswith("gemini:")
             verdict = str(getattr(tr, "verdict", "UNVERIFIED") or "UNVERIFIED").upper()
             confidence = float(getattr(tr, "confidence", 0.0) or 0.0)
             if verdict in ("FALSE_POSITIVE", "HARDENING_ONLY") and confidence >= min_drop_confidence:
+                counts["dropped_fp_or_hardening"] += 1
                 continue
+            if verified_only and verdict != "TRUE_POSITIVE":
+                counts["dropped_unverified"] += 1
+                continue
+            if verdict == "TRUE_POSITIVE":
+                counts["kept_true_positive"] += 1
             enriched = dict(f)
             enriched["ai_triage"] = {
                 "verdict": verdict,
@@ -999,13 +1464,15 @@ def apply_ai_triage_to_hits(
                 "input_source": str(getattr(tr, "input_source", "unknown") or "unknown"),
                 "reason": str(getattr(tr, "reason", "") or "").strip(),
                 "verified_fix": getattr(tr, "verified_fix", None),
-                "provider": str(getattr(tr, "provider_used", "offline") or "offline"),
+                "provider": provider_used,
             }
             kept_findings.append(enriched)
         if kept_findings:
             copied = dict(item)
             copied["findings"] = kept_findings
             verified_hits.append(copied)
+    if stats_out is not None:
+        stats_out.update(counts)
     return verified_hits
 
 
@@ -1014,6 +1481,7 @@ def build_report(
     scanned_count: int,
     top_k: int = 6,
     noise_metrics: Optional[Dict[str, Any]] = None,
+    triage_stats: Optional[Dict[str, int]] = None,
 ) -> str:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     selected = hits[:top_k] if top_k > 0 else []
@@ -1024,8 +1492,14 @@ def build_report(
         f"Scanned **{scanned_count}** active public repositories (pushed within 14 days) and selected the **Top {len(selected)}** verified high-confidence candidates (cap `--top-k {top_k}`). "
         "**Human verification required** before opening any upstream PR or sending any email.",
         f"- **Wild-Repo Noise Metrics:** `{int(nm.get('total_loc') or 0):,}` scanned LOC · median `{float(nm.get('median_per_kloc') or 0.0):.2f}` findings/1k LOC · p95 `{float(nm.get('p95_per_kloc') or 0.0):.2f}` findings/1k LOC",
-        "",
     ]
+    if triage_stats:
+        lines.append(
+            f"- **Stage 2 AI Triage:** `{triage_stats.get('kept_true_positive', 0)}` verified `TRUE_POSITIVE` · "
+            f"`{triage_stats.get('dropped_fp_or_hardening', 0)}` FP/hardening dropped · "
+            f"`{triage_stats.get('dropped_unverified', 0)}` unverified skipped (transient API/quota error)"
+        )
+    lines.append("")
     if not selected:
         lines.append("0 verified high-confidence leads today")
         return "\n".join(lines)
@@ -1045,6 +1519,9 @@ def build_report(
         website_label = str(meta.get("website_url") or repo.get("homepage") or "").strip() or "None"
         pr_title, pr_summary, email_draft = _build_pr_and_email_drafts(item)
         action_link = _build_outreach_action_link(repo["full_name"], meta, email_draft)
+        founder_contact_line = _format_founder_contact_line(meta)
+        channel_label = _format_recommended_channel(_resolve_channel_key(meta))
+        boost_str = f"+{int(comm_boost)}" if comm_boost >= 0 else f"{int(comm_boost)}"
 
         repo_html_url = repo.get("html_url") or f"https://github.com/{repo['full_name']}"
         lines.append(
@@ -1052,8 +1529,10 @@ def build_report(
             f"(⭐ {repo['stargazers_count']} · `{repo.get('language') or 'mixed'}` · score `{score_candidate_repo(item)}`)"
         )
         lines.append(f"- **SECURITY.md:** {sec_status} (emails: `{sec_emails}`)")
+        lines.append(f"- **Lead / Founder Contact:** {founder_contact_line}")
+        lines.append(f"- **Recommended Channel:** `{channel_label}`")
         lines.append(f"- **Owner Profile Email:** `{owner_email}` (business domain: `{has_biz_email}`)")
-        lines.append(f"- **Commercial Profile:** `{owner_type_label}` · Website: `{website_label}` · B2B boost: `+{int(comm_boost)}`")
+        lines.append(f"- **Commercial Profile:** `{owner_type_label}` · Website: `{website_label}` · B2B boost: `{boost_str}`")
         lines.append(f"- **Quick Action:** {action_link}")
         lines.append("")
         lines.append("**Flagged Locations (5-Line Phone Verification Context):**")
@@ -1178,9 +1657,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.merge:
         merge_paths = [Path(p) for p in args.merge]
         top_hits, scanned_total, noise_metrics = merge_radar_payloads(merge_paths, top_k=args.top_k)
+        triage_stats: Optional[Dict[str, int]] = None
         if ai_triage_enabled:
-            top_hits = apply_ai_triage_to_hits(top_hits)
-        report = build_report(top_hits, scanned_total, top_k=args.top_k, noise_metrics=noise_metrics)
+            triage_stats = {}
+            top_hits = apply_ai_triage_to_hits(top_hits, verified_only=True, stats_out=triage_stats)
+        report = build_report(top_hits, scanned_total, top_k=args.top_k, noise_metrics=noise_metrics, triage_stats=triage_stats)
         if args.out:
             Path(args.out).write_text(report, encoding="utf-8")
         else:
@@ -1231,8 +1712,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         save_seen_cache(cache_path, seen_cache)
 
     top_hits = rank_and_select_top_k(hits, top_k=args.top_k)
+    triage_stats = None
     if ai_triage_enabled and not (args.json_out and not args.out):
-        top_hits = apply_ai_triage_to_hits(top_hits)
+        triage_stats = {}
+        top_hits = apply_ai_triage_to_hits(top_hits, verified_only=True, stats_out=triage_stats)
     noise_metrics = compute_noise_metrics(repo_stats)
 
     if args.json_out:
@@ -1243,7 +1726,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         }
         Path(args.json_out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-    report = build_report(top_hits, len(repos), top_k=args.top_k, noise_metrics=noise_metrics)
+    report = build_report(top_hits, len(repos), top_k=args.top_k, noise_metrics=noise_metrics, triage_stats=triage_stats)
     if args.out:
         Path(args.out).write_text(report, encoding="utf-8")
     elif not args.json_out:
