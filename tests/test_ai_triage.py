@@ -364,6 +364,7 @@ def test_daily_radar_ai_triage_filters_fp_and_hardening_and_renders_verdict(monk
             return TriageResult("HARDENING_ONLY", 0.85, "operator_config", "Operator env URL only.", None, "gemini:gemini-3.5-flash-lite")
         return TriageResult("TRUE_POSITIVE", 0.95, "user_request", "oid flows from HTTP query directly into SQL.", None, "gemini:gemini-3.5-flash-lite")
 
+    monkeypatch.setattr(daily_radar.time, "sleep", lambda _s: None)
     triaged = daily_radar.apply_ai_triage_to_hits(hits, triage_fn=fake_judge)
     assert [h["repo"]["full_name"] for h in triaged] == ["acme/real-vuln"]
     report = daily_radar.build_report(triaged, scanned_count=3, top_k=6)
@@ -385,3 +386,47 @@ def test_daily_radar_ai_triage_filters_fp_and_hardening_and_renders_verdict(monk
     assert "acme/fp-repo" not in md
     assert "acme/real-vuln" in md
     assert "AI Triage:" in md
+
+
+def test_daily_radar_ai_triage_paces_gemini_and_retries_429_503(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(daily_radar.time, "sleep", sleeps.append)
+
+    calls = {"a.py": 0, "b.py": 0, "c.py": 0, "d.py": 0}
+    hits = [
+        {
+            "repo": {"full_name": "acme/retry-demo"},
+            "findings": [
+                {"file": "a.py", "line": 1, "snippet": "q1"},
+                {"file": "b.py", "line": 2, "snippet": "q2"},
+                {"file": "c.py", "line": 3, "snippet": "q3"},
+                {"file": "d.py", "line": 4, "snippet": "q4"},
+            ],
+        }
+    ]
+
+    def scripted_judge(finding, source_code, file_path=""):
+        calls[file_path] += 1
+        n = calls[file_path]
+        if file_path == "a.py":
+            if n == 1:
+                return TriageResult("UNVERIFIED", 0.0, "unknown", "AI triage failed open (RuntimeError: HTTP 429: RESOURCE_EXHAUSTED); preserving Stage 1 finding.", None, "gemini:gemini-3.5-flash-lite")
+            if n == 2:
+                return TriageResult("UNVERIFIED", 0.0, "unknown", "AI triage failed open (RuntimeError: HTTP 503: UNAVAILABLE); preserving Stage 1 finding.", None, "gemini:gemini-3.5-flash-lite")
+            return TriageResult("TRUE_POSITIVE", 0.94, "user_request", "Recovered after retry.", None, "gemini:gemini-3.5-flash-lite")
+        if file_path == "b.py":
+            return TriageResult("UNVERIFIED", 0.0, "unknown", "AI triage failed open (RuntimeError: HTTP 429: quota exceeded); preserving Stage 1 finding.", None, "gemini:gemini-3.5-flash-lite")
+        if file_path == "c.py":
+            return TriageResult("UNVERIFIED", 0.0, "unknown", "AI triage failed open (RuntimeError: HTTP 404: NOT_FOUND); preserving Stage 1 finding.", None, "openai:gpt-4o-mini")
+        return TriageResult("TRUE_POSITIVE", 0.9, "user_request", "Non-paced follow-up after non-Gemini.", None, "gemini:gemini-3.5-flash-lite")
+
+    out = daily_radar.apply_ai_triage_to_hits(hits, triage_fn=scripted_judge)
+    findings = {f["file"]: f["ai_triage"] for f in out[0]["findings"]}
+
+    assert calls == {"a.py": 3, "b.py": 3, "c.py": 1, "d.py": 1}
+    assert findings["a.py"]["verdict"] == "TRUE_POSITIVE"
+    assert findings["b.py"]["verdict"] == "UNVERIFIED"
+    assert findings["c.py"]["verdict"] == "UNVERIFIED"
+    assert findings["d.py"]["verdict"] == "TRUE_POSITIVE"
+    # a.py: 5s, 10s backoff; pacing 2.5s before b.py; b.py: 5s, 10s backoff; pacing 2.5s before c.py; no pacing before d.py (after openai)
+    assert sleeps == [5.0, 10.0, 2.5, 5.0, 10.0, 2.5]

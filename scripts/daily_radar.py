@@ -971,23 +971,55 @@ def _build_pr_and_email_drafts(item: Dict[str, Any]) -> Tuple[str, str, Dict[str
     return pr_title, pr_summary, email_draft
 
 
+_RETRYABLE_TRIAGE_STATUS_RE = re.compile(r"\bHTTP\s+(?:429|503)\b")
+
+
+def _is_retryable_triage_result(tr: Any) -> bool:
+    verdict = str(getattr(tr, "verdict", "") or "").upper()
+    if verdict != "UNVERIFIED":
+        return False
+    reason = str(getattr(tr, "reason", "") or "")
+    return bool(_RETRYABLE_TRIAGE_STATUS_RE.search(reason))
+
+
 def apply_ai_triage_to_hits(
     hits: List[Dict[str, Any]],
     min_drop_confidence: float = 0.75,
     triage_fn: Optional[Callable[..., Any]] = None,
+    pacing_seconds: float = 2.5,
+    max_retries: int = 2,
+    retry_base_seconds: float = 5.0,
+    sleep_fn: Optional[Callable[[float], None]] = None,
 ) -> List[Dict[str, Any]]:
     """
     Runs Stage 2 AI triage judge ONLY on shortlisted Daily Radar candidates.
-    Drops findings classified as FALSE_POSITIVE or HARDENING_ONLY with
-    confidence >= min_drop_confidence, and attaches verdict metadata to survivors.
+    Paces consecutive Gemini calls and retries transient HTTP 429/503 failures
+    with exponential backoff. Drops findings classified as FALSE_POSITIVE or
+    HARDENING_ONLY with confidence >= min_drop_confidence, and attaches verdict
+    metadata to survivors.
     """
     judge = triage_fn or triage_finding
+    sleeper = (lambda sec: sleep_fn(sec)) if sleep_fn is not None else time.sleep
     verified_hits: List[Dict[str, Any]] = []
+    last_was_gemini = False
+
     for item in hits:
         kept_findings: List[Dict[str, Any]] = []
         for f in item.get("findings") or []:
+            if last_was_gemini and pacing_seconds > 0:
+                sleeper(pacing_seconds)
             src_ctx = str(f.get("triage_context") or f.get("context") or f.get("snippet") or "")
-            tr = judge(f, src_ctx, str(f.get("file") or ""))
+            file_path = str(f.get("file") or "")
+            attempt = 0
+            while True:
+                tr = judge(f, src_ctx, file_path)
+                if attempt >= max_retries or not _is_retryable_triage_result(tr):
+                    break
+                sleeper(retry_base_seconds * (2 ** attempt))
+                attempt += 1
+
+            provider_used = str(getattr(tr, "provider_used", "offline") or "offline")
+            last_was_gemini = provider_used.lower().startswith("gemini:")
             verdict = str(getattr(tr, "verdict", "UNVERIFIED") or "UNVERIFIED").upper()
             confidence = float(getattr(tr, "confidence", 0.0) or 0.0)
             if verdict in ("FALSE_POSITIVE", "HARDENING_ONLY") and confidence >= min_drop_confidence:
@@ -999,7 +1031,7 @@ def apply_ai_triage_to_hits(
                 "input_source": str(getattr(tr, "input_source", "unknown") or "unknown"),
                 "reason": str(getattr(tr, "reason", "") or "").strip(),
                 "verified_fix": getattr(tr, "verified_fix", None),
-                "provider": str(getattr(tr, "provider_used", "offline") or "offline"),
+                "provider": provider_used,
             }
             kept_findings.append(enriched)
         if kept_findings:
