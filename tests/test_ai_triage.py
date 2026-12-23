@@ -111,13 +111,13 @@ def test_gemini_triage_parses_verdicts_and_fenced_json(
 
     monkeypatch.setattr(ai_reasoner.requests, "post", fake_post)
     res = triage_finding(_sample_finding(), "import sqlite3\ncursor.execute(q)\n", "app/db.py")
-    assert "gemini-2.5-flash" in captured["url"]
+    assert "gemini-3.5-flash-lite" in captured["url"]
     assert captured["headers"]["x-goog-api-key"] == "test-gemini-key"
     assert res.verdict == expected_verdict
     assert res.confidence == pytest.approx(expected_conf)
     assert res.input_source == expected_source
     assert res.reason
-    assert res.provider_used == "gemini:gemini-2.5-flash"
+    assert res.provider_used == "gemini:gemini-3.5-flash-lite"
 
 
 def test_openai_and_ollama_backends_mocked(monkeypatch):
@@ -274,8 +274,8 @@ def test_cli_ai_triage_drops_high_confidence_fp_and_attaches_reason(monkeypatch,
 
     def fake_triage(finding, source_code, file_path="", timeout=15):
         if "user_id" in finding.problem_code:
-            return TriageResult("FALSE_POSITIVE", 0.92, "hardcoded", "Guarded upstream.", None, "gemini:gemini-2.5-flash")
-        return TriageResult("TRUE_POSITIVE", 0.95, "user_request", "Direct user param in SQL.", None, "gemini:gemini-2.5-flash")
+            return TriageResult("FALSE_POSITIVE", 0.92, "hardcoded", "Guarded upstream.", None, "gemini:gemini-3.5-flash-lite")
+        return TriageResult("TRUE_POSITIVE", 0.95, "user_request", "Direct user param in SQL.", None, "gemini:gemini-3.5-flash-lite")
 
     monkeypatch.setattr(cli, "triage_finding", fake_triage)
     rc = cli.scan_path(str(target), output_patch=None, as_json=True, ai_triage=True)
@@ -359,10 +359,10 @@ def test_daily_radar_ai_triage_filters_fp_and_hardening_and_renders_verdict(monk
 
     def fake_judge(finding, source_code, file_path=""):
         if "fp.py" in file_path:
-            return TriageResult("FALSE_POSITIVE", 0.9, "hardcoded", "Allowlist protected.", None, "gemini:gemini-2.5-flash")
+            return TriageResult("FALSE_POSITIVE", 0.9, "hardcoded", "Allowlist protected.", None, "gemini:gemini-3.5-flash-lite")
         if "cfg.py" in file_path:
-            return TriageResult("HARDENING_ONLY", 0.85, "operator_config", "Operator env URL only.", None, "gemini:gemini-2.5-flash")
-        return TriageResult("TRUE_POSITIVE", 0.95, "user_request", "oid flows from HTTP query directly into SQL.", None, "gemini:gemini-2.5-flash")
+            return TriageResult("HARDENING_ONLY", 0.85, "operator_config", "Operator env URL only.", None, "gemini:gemini-3.5-flash-lite")
+        return TriageResult("TRUE_POSITIVE", 0.95, "user_request", "oid flows from HTTP query directly into SQL.", None, "gemini:gemini-3.5-flash-lite")
 
     triaged = daily_radar.apply_ai_triage_to_hits(hits, triage_fn=fake_judge)
     assert [h["repo"]["full_name"] for h in triaged] == ["acme/real-vuln"]
