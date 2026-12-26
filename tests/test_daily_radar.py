@@ -521,12 +521,12 @@ def test_seven_day_seen_cache_and_matrix_merge(tmp_path, monkeypatch):
     from datetime import datetime, timedelta, timezone
 
     cache_file = tmp_path / "seen.json"
-    now = datetime(2026, 12, 20, 9, 0, tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
     daily_radar.save_seen_cache(
         cache_file,
         {
             "org/recent-repo": (now - timedelta(days=2)).isoformat(),
-            "org/expired-repo": (now - timedelta(days=9)).isoformat(),
+            "org/expired-repo": (now - timedelta(days=10)).isoformat(),
         },
     )
     loaded = daily_radar.load_seen_cache(cache_file, max_age_days=7, now=now)
