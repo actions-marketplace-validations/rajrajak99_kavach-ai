@@ -347,6 +347,8 @@ def fetch_active_repos(
     per_lang: int,
     token: str,
     *,
+    exclude_names: Optional[Any] = None,
+    stats_out: Optional[Dict[str, int]] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> List[Dict[str, Any]]:
     if per_lang <= 0:
@@ -358,9 +360,12 @@ def fetch_active_repos(
     seen_names: set = set()
     page = 1
     max_pages = 10  # GitHub Search API caps results at 1,000 (10 x 100)
+    fetched_raw = 0
+    skipped_cached = 0
+    skipped_filtered = 0
 
     while len(items_out) < per_lang and page <= max_pages:
-        page_size = min(100, per_lang - len(items_out))
+        page_size = 100 if exclude_names else min(100, per_lang - len(items_out))
         resp = _github_get_with_backoff(
             "https://api.github.com/search/repositories",
             params={
@@ -379,12 +384,16 @@ def fetch_active_repos(
         batch = resp.json().get("items", [])
         if not batch:
             break
+        fetched_raw += len(batch)
         for repo in batch:
             fn = repo.get("full_name")
-            if fn and fn in seen_names:
+            if not fn or fn in seen_names or "kavach" in fn.lower():
+                skipped_filtered += 1
                 continue
-            if fn:
-                seen_names.add(fn)
+            seen_names.add(fn)
+            if exclude_names and fn in exclude_names:
+                skipped_cached += 1
+                continue
             items_out.append(repo)
             if len(items_out) >= per_lang:
                 break
@@ -394,6 +403,10 @@ def fetch_active_repos(
         if len(items_out) < per_lang:
             sleep_fn(0.25)
 
+    if stats_out is not None:
+        stats_out["fetched_raw"] = fetched_raw
+        stats_out["skipped_cached"] = skipped_cached
+        stats_out["skipped_filtered"] = skipped_filtered
     return items_out
 
 
@@ -1482,6 +1495,7 @@ def build_report(
     top_k: int = 6,
     noise_metrics: Optional[Dict[str, Any]] = None,
     triage_stats: Optional[Dict[str, int]] = None,
+    scan_counts: Optional[Dict[str, int]] = None,
 ) -> str:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     selected = hits[:top_k] if top_k > 0 else []
@@ -1493,6 +1507,13 @@ def build_report(
         "**Human verification required** before opening any upstream PR or sending any email.",
         f"- **Wild-Repo Noise Metrics:** `{int(nm.get('total_loc') or 0):,}` scanned LOC · median `{float(nm.get('median_per_kloc') or 0.0):.2f}` findings/1k LOC · p95 `{float(nm.get('p95_per_kloc') or 0.0):.2f}` findings/1k LOC",
     ]
+    if scan_counts:
+        lines.append(
+            f"- **Scan Coverage:** `{int(scan_counts.get('actual_scanned') or 0)}` scanned · "
+            f"`{int(scan_counts.get('fetched_count') or 0)}` fetched · "
+            f"`{int(scan_counts.get('skipped_cached') or 0)}` cached skipped · "
+            f"`{int(scan_counts.get('skipped_tarball') or 0)}` tarball/timeout skipped"
+        )
     if triage_stats:
         lines.append(
             f"- **Stage 2 AI Triage:** `{triage_stats.get('kept_true_positive', 0)}` verified `TRUE_POSITIVE` · "
@@ -1601,12 +1622,22 @@ def _scan_one_repo_with_meta(
     return full_name, cands, stats, meta
 
 
-def merge_radar_payloads(json_paths: List[Path], top_k: int = 10) -> Tuple[List[Dict[str, Any]], int, Dict[str, Any]]:
+def merge_radar_payloads(
+    json_paths: List[Path],
+    top_k: int = 10,
+    counts_out: Optional[Dict[str, int]] = None,
+) -> Tuple[List[Dict[str, Any]], int, Dict[str, Any]]:
     """Merges per-language Daily Radar JSON payloads into a unified top-k list & noise metrics."""
     merged_hits: List[Dict[str, Any]] = []
     seen_repos: set = set()
     total_scanned = 0
     all_stats: List[Dict[str, int]] = []
+    agg_counts = {
+        "fetched_count": 0,
+        "actual_scanned": 0,
+        "skipped_cached": 0,
+        "skipped_tarball": 0,
+    }
 
     for jp in json_paths:
         if not jp.exists():
@@ -1615,7 +1646,12 @@ def merge_radar_payloads(json_paths: List[Path], top_k: int = 10) -> Tuple[List[
             payload = json.loads(jp.read_text(encoding="utf-8"))
         except Exception:
             continue
-        total_scanned += int(payload.get("scanned_count") or 0)
+        scanned_val = int(payload.get("actual_scanned") if payload.get("actual_scanned") is not None else (payload.get("scanned_count") or 0))
+        total_scanned += scanned_val
+        agg_counts["actual_scanned"] += scanned_val
+        agg_counts["fetched_count"] += int(payload.get("fetched_count") or 0)
+        agg_counts["skipped_cached"] += int(payload.get("skipped_cached") or 0)
+        agg_counts["skipped_tarball"] += int(payload.get("skipped_tarball") or 0)
         for st in payload.get("repo_stats") or []:
             if isinstance(st, dict):
                 all_stats.append(st)
@@ -1627,6 +1663,8 @@ def merge_radar_payloads(json_paths: List[Path], top_k: int = 10) -> Tuple[List[
                 seen_repos.add(fn)
             merged_hits.append(item)
 
+    if counts_out is not None:
+        counts_out.update(agg_counts)
     top_hits = rank_and_select_top_k(merged_hits, top_k=top_k)
     noise_metrics = compute_noise_metrics(all_stats)
     return top_hits, total_scanned, noise_metrics
@@ -1656,12 +1694,20 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.merge:
         merge_paths = [Path(p) for p in args.merge]
-        top_hits, scanned_total, noise_metrics = merge_radar_payloads(merge_paths, top_k=args.top_k)
+        merged_counts: Dict[str, int] = {}
+        top_hits, scanned_total, noise_metrics = merge_radar_payloads(merge_paths, top_k=args.top_k, counts_out=merged_counts)
         triage_stats: Optional[Dict[str, int]] = None
         if ai_triage_enabled:
             triage_stats = {}
             top_hits = apply_ai_triage_to_hits(top_hits, verified_only=True, stats_out=triage_stats)
-        report = build_report(top_hits, scanned_total, top_k=args.top_k, noise_metrics=noise_metrics, triage_stats=triage_stats)
+        report = build_report(
+            top_hits,
+            scanned_total,
+            top_k=args.top_k,
+            noise_metrics=noise_metrics,
+            triage_stats=triage_stats,
+            scan_counts=merged_counts,
+        )
         if args.out:
             Path(args.out).write_text(report, encoding="utf-8")
         else:
@@ -1675,18 +1721,40 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     repos: List[Dict[str, Any]] = []
     seen = set()
+    fetched_count = 0
+    skipped_cached = 0
     for lang in langs:
-        for r in fetch_active_repos(lang, args.min_stars, args.per_lang, token):
+        fetch_stats: Dict[str, int] = {}
+        try:
+            fetched_batch = fetch_active_repos(
+                lang,
+                args.min_stars,
+                args.per_lang,
+                token,
+                exclude_names=seen_cache,
+                stats_out=fetch_stats,
+            )
+        except TypeError:
+            fetched_batch = fetch_active_repos(lang, args.min_stars, args.per_lang, token)
+        if fetch_stats:
+            fetched_count += int(fetch_stats.get("fetched_raw") or 0)
+            skipped_cached += int(fetch_stats.get("skipped_cached") or 0)
+        else:
+            fetched_count += len(fetched_batch)
+        for r in fetched_batch:
             fn = r.get("full_name")
             if not fn or fn in seen or "kavach" in fn.lower():
                 continue
             if fn in seen_cache:
+                skipped_cached += 1
                 continue
             seen.add(fn)
             repos.append(r)
 
     hits: List[Dict[str, Any]] = []
     repo_stats: List[Dict[str, int]] = []
+    actual_scanned = 0
+    skipped_tarball = 0
     now_iso = datetime.now(timezone.utc).isoformat()
     max_workers = max(1, min(int(args.workers), max(1, len(repos))))
 
@@ -1700,11 +1768,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             try:
                 fn, cands, stats, meta = fut.result(timeout=float(args.repo_timeout) + 5.0)
             except Exception:
+                skipped_tarball += 1
                 continue
-            if cache_path is not None:
-                seen_cache[fn] = now_iso
-            if stats:
-                repo_stats.append(stats)
+            if stats or cands:
+                actual_scanned += 1
+                if cache_path is not None:
+                    seen_cache[fn] = now_iso
+                if stats:
+                    repo_stats.append(stats)
+            else:
+                skipped_tarball += 1
             if cands and meta is not None:
                 hits.append({"repo": r, "findings": cands, "outreach_meta": meta})
 
@@ -1717,16 +1790,33 @@ def main(argv: Optional[List[str]] = None) -> int:
         triage_stats = {}
         top_hits = apply_ai_triage_to_hits(top_hits, verified_only=True, stats_out=triage_stats)
     noise_metrics = compute_noise_metrics(repo_stats)
+    scan_counts = {
+        "fetched_count": fetched_count,
+        "actual_scanned": actual_scanned,
+        "skipped_cached": skipped_cached,
+        "skipped_tarball": skipped_tarball,
+    }
 
     if args.json_out:
         payload = {
-            "scanned_count": len(repos),
+            "scanned_count": actual_scanned,
+            "actual_scanned": actual_scanned,
+            "fetched_count": fetched_count,
+            "skipped_cached": skipped_cached,
+            "skipped_tarball": skipped_tarball,
             "repo_stats": repo_stats,
             "hits": top_hits,
         }
         Path(args.json_out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-    report = build_report(top_hits, len(repos), top_k=args.top_k, noise_metrics=noise_metrics, triage_stats=triage_stats)
+    report = build_report(
+        top_hits,
+        actual_scanned,
+        top_k=args.top_k,
+        noise_metrics=noise_metrics,
+        triage_stats=triage_stats,
+        scan_counts=scan_counts,
+    )
     if args.out:
         Path(args.out).write_text(report, encoding="utf-8")
     elif not args.json_out:
