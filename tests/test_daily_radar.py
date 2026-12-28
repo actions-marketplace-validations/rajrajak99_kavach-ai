@@ -942,3 +942,113 @@ def test_report_renders_founder_contact_channel_and_first_name_greeting():
     assert "mailto:info@acme.io" not in md_pr
 
 
+def test_fetch_active_repos_backfills_past_cached_repos(monkeypatch):
+    calls = []
+
+    class DummyResp:
+        def __init__(self, payload):
+            self.status_code = 200
+            self.ok = True
+            self._payload = payload
+            self.headers = {}
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url, params=None, headers=None, timeout=15):
+        calls.append(dict(params or {}))
+        page = (params or {}).get("page", 1)
+        start = (page - 1) * 100
+        return DummyResp({
+            "items": [
+                {"full_name": f"org/repo-{start + i}", "stargazers_count": 500}
+                for i in range(100)
+            ]
+        })
+
+    monkeypatch.setattr(daily_radar.requests, "get", fake_get)
+    # Mark first 55 repos as already cached; backfill should page to page 2 and return 100 fresh repos
+    exclude = {f"org/repo-{i}" for i in range(55)}
+    fetch_stats = {}
+    repos = daily_radar.fetch_active_repos(
+        "python",
+        min_stars=200,
+        per_lang=100,
+        token="ghp_test",
+        exclude_names=exclude,
+        stats_out=fetch_stats,
+        sleep_fn=lambda _s: None,
+    )
+    assert len(repos) == 100
+    assert all(r["full_name"] not in exclude for r in repos)
+    assert len(calls) == 2
+    assert calls[0]["per_page"] == 100 and calls[0]["page"] == 1
+    assert calls[1]["per_page"] == 100 and calls[1]["page"] == 2
+    assert fetch_stats["fetched_raw"] == 200
+    assert fetch_stats["skipped_cached"] == 55
+
+
+def test_main_does_not_cache_skipped_tarballs_and_reports_accurate_counts(tmp_path, monkeypatch):
+    import json
+
+    cache_file = tmp_path / "seen.json"
+    json_out = tmp_path / "radar_python.json"
+    merged_md = tmp_path / "merged.md"
+
+    def fake_fetch(lang, min_stars, per_lang, token, exclude_names=None, stats_out=None):
+        if lang != "python":
+            return []
+        if stats_out is not None:
+            stats_out["fetched_raw"] = 5
+            stats_out["skipped_cached"] = 2
+            stats_out["skipped_filtered"] = 0
+        return [
+            {"full_name": "org/scanned-clean", "default_branch": "main", "owner": {"login": "org"}},
+            {"full_name": "org/tarball-failed", "default_branch": "main", "owner": {"login": "org"}},
+            {"full_name": "org/timed-out", "default_branch": "main", "owner": {"login": "org"}},
+        ]
+
+    def fake_scan(full_name, branch, stats_out=None, timeout_s=30.0, token=""):
+        if full_name == "org/scanned-clean":
+            if stats_out is not None:
+                stats_out["loc"] = 1200
+                stats_out["files"] = 10
+                stats_out["findings"] = 0
+            return []
+        if full_name == "org/tarball-failed":
+            # Simulates download failure / >20MB skip: returns [] with empty stats_out
+            return []
+        raise TimeoutError("simulated timeout")
+
+    monkeypatch.setattr(daily_radar, "fetch_active_repos", fake_fetch)
+    monkeypatch.setattr(daily_radar, "scan_repo_tarball", fake_scan)
+
+    rc = daily_radar.main([
+        "--languages", "python",
+        "--per-lang", "3",
+        "--cache-file", str(cache_file),
+        "--cache-days", "7",
+        "--json-out", str(json_out),
+    ])
+    assert rc == 0
+
+    payload = json.loads(json_out.read_text(encoding="utf-8"))
+    assert payload["fetched_count"] == 5
+    assert payload["skipped_cached"] == 2
+    assert payload["actual_scanned"] == 1
+    assert payload["scanned_count"] == 1
+    assert payload["skipped_tarball"] == 2
+
+    saved_cache = daily_radar.load_seen_cache(cache_file, max_age_days=7)
+    assert "org/scanned-clean" in saved_cache
+    assert "org/tarball-failed" not in saved_cache
+    assert "org/timed-out" not in saved_cache
+
+    rc_merge = daily_radar.main(["--merge", str(json_out), "--top-k", "10", "--out", str(merged_md)])
+    assert rc_merge == 0
+    md = merged_md.read_text(encoding="utf-8")
+    assert "Scanned **1** active public repositories" in md
+    assert "**Scan Coverage:** `1` scanned · `5` fetched · `2` cached skipped · `2` tarball/timeout skipped" in md
+
+
+
